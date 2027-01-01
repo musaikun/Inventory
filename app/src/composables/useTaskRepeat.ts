@@ -1,30 +1,26 @@
 import {monthLabel} from '../../../shared/monthRules.js'
-// 業務を追加の繰り返し（毎日・毎週の曜日・毎月の日）と定期の時刻。画面は TaskAddSheet.vue（REF-001 で分けた）
+// 業務の登録・編集の繰り返し（毎日・毎週の曜日・毎月の日）。画面は TaskAddSheet.vue
 import { computed } from 'vue'
 import type { TaskForm } from './taskFormState'
 
 export const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 export function useTaskRepeat(f: TaskForm, today: string) {
   function setRepeat(r: string): void {
-    const was = f.repeat.value
-    if (was === 'none' && r !== 'none') { f.times.value = f.time.value ? [f.time.value] : []; f.endTime.value = '' }
-    if (was !== 'none' && r === 'none') { f.time.value = f.times.value[0] || ''; f.endTime.value = '' }
     f.repeat.value = r
-    if (r !== 'none') { f.deadline.value = ''; f.tbd.value = false }
-    const d = new Date((f.day.value || today) + 'T00:00:00')
-    if (r === 'weekly' && !f.weekdays.value.length) f.weekdays.value = [d.getDay()]
-    if (r === 'monthly' && !f.monthDays.value.length) f.monthDays.value = [String(d.getDate())]
+    if (r === 'weekly' && !f.weekdays.value.length) f.weekdays.value = [new Date((f.day.value || today) + 'T00:00:00').getDay()]
+    if (r === 'monthly' && !f.monthDays.value.length) f.monthDays.value = [String(new Date((f.day.value || today) + 'T00:00:00').getDate())]
   }
   function toggleWeekday(w: number): void {
     f.weekdays.value = f.weekdays.value.includes(w) ? f.weekdays.value.filter(x => x !== w) : [...f.weekdays.value, w].sort()
   }
   const repeatDays = computed(() => (f.repeat.value === 'weekly' ? f.weekdays.value.join(',') : f.repeat.value === 'monthly' ? f.monthDays.value.join(',') : null))
-  const repeatOk = computed(() => f.repeat.value === 'daily' || (f.repeat.value === 'weekly' && f.weekdays.value.length > 0) || (f.repeat.value === 'monthly' && f.monthDays.value.length > 0))
   const repeatLabel = computed(() => {
     if (f.repeat.value === 'daily') return '毎日'
     if (f.repeat.value === 'weekly') return f.weekdays.value.length ? `毎週 ${f.weekdays.value.map(d => WEEK[d]).join('・')}` : '毎週'
     if (f.repeat.value === 'monthly') return f.monthDays.value.length ? `毎月 ${f.monthDays.value.map(monthLabel).join('・')}` : '毎月'
     return 'しない'
   })
-  return { setRepeat, toggleWeekday, repeatDays, repeatOk, repeatLabel }
+  /** 自分のみ・複数人へ送る形（once・daily・weekly:曜日・monthly:日） */
+  const ruleText = computed(() => (f.repeat.value === 'none' ? 'once' : f.repeat.value === 'daily' ? 'daily' : `${f.repeat.value}:${repeatDays.value}`))
+  return { ruleText, setRepeat, toggleWeekday, repeatDays, repeatLabel }
 }

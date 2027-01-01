@@ -6,7 +6,7 @@
  */
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { onMounted, ref } from 'vue'
-import { confirmState, answerConfirm } from '../composables/askConfirm.js'
+import { confirmState, answerConfirm, answerExtra } from '../composables/askConfirm.js'
 
 useEscapeKey(() => answerConfirm(false))
 // 文字を訊くときは、開いたらすぐ打てるように
@@ -29,6 +29,7 @@ onMounted(() => { inputRef.value?.focus(); inputRef.value?.select() })
           />
           <p v-if="confirmState.error" class="cf-err" role="alert">{{ confirmState.error }}</p>
         </template>
+        <button v-if="confirmState.extra" type="button" class="cf-btn sec" @click="answerExtra">{{ confirmState.extra.label }}</button>
         <div class="cf-acts">
           <button v-if="confirmState.cancel" type="button" class="cf-btn sec" @click="answerConfirm(false)">{{ confirmState.cancel }}</button>
           <button type="button" :class="['cf-btn', confirmState.danger ? 'danger' : 'pri']" @click="answerConfirm(true)">{{ confirmState.ok }}</button>

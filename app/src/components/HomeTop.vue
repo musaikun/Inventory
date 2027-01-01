@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type {RegistrationTargets} from '../composables/quickRegistration.js'
+import type {RegistrationTargets} from '../composables/registrationTargets.js'
 /**
  * トップ（ホーム）。アプリを開いて最初の画面（User決定 2026-10-07・モック docs/mocks/home-top.html）。
  * - 上部: アイコンと同じ「暗い地に光る輪」に、日付・天気（あいさつはやめて帯を低くした・User決定 2026-10-30）

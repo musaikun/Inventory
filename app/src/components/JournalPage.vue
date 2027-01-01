@@ -36,8 +36,7 @@ import { animateScrollLeft } from '../utils/scrollAnim.js'   // ref は上の <s
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
 import WorkStack from './WorkStack.vue'
-import TaskAddSheet from './TaskAddSheet.vue'
-import ChecklistTemplatesPage from './ChecklistTemplatesPage.vue'
+import WorkAdd from './WorkAdd.vue'
 import { pullTemplates } from '../composables/useTemplates.js'
 import { pullChecklists, checklistsForDay, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { isSimple, WHOLE } from '../services/checklistSchedule.js'
@@ -53,7 +52,7 @@ import { isRecord } from '../composables/configShape.js'
 import { errorText } from '../utils/errorText.js'
 
 type Rec = Record<string, unknown>
-const _txt = (v: unknown) => (typeof v === 'string' ? v : ''), _opt = (v: unknown) => (isRecord(v) ? v : null)   // 追加の画面へ渡す中身
+
 import { localDateKey } from '../utils/localDate.js'
 
 const props = withDefaults(defineProps<{
@@ -232,33 +231,17 @@ function openItem(x: TlRow) {
 const people = computed(() => staffNames.value)
 useLayerWhile(() => memoOpen.value, () => { memoOpen.value = false })
 
-// ── 追加（＋）: ただ1つの入口（TaskAddSheet・種類は入れた中身で決まる・User決定 2026-11-07）──
+// ── 追加（＋）: 種類を選んでから登録する（WorkAdd）。過ぎた日は予定だけ足せる（やることは過去に入れない・User決定 2026-11-11）──
 const canCreate = computed(() => can('task.create'))
-const addSheet = ref<Rec | null>(null)   // null | { startKind?, template?, checklist? }
-// 過ぎた日はイベントだけ足せる（やることは過去に入れない・User決定 2026-11-11）
-function openAdd(progress: unknown = false) { if (canCreate.value) addSheet.value = { startKind: progress === true ? 'progress' : (date.value || today) < today ? 'event' : '' } }
-const ctOpen = ref(false)    // チェック表（ひな形）の画面
-// 追加の途中でチェック表を作りに行ったら、戻るときに打った中身ごと追加へ戻す（User 2026-11-10）
-let _ctBack: Rec | null = null
-function toTemplates(draft: unknown) { _ctBack = draft ? { ...addSheet.value, draft } : null; addSheet.value = null; ctOpen.value = true }
-function fromTemplates(extra: Rec | null = null) {
-  ctOpen.value = false
-  const back = _ctBack; _ctBack = null
-  if (extra?.template) { addSheet.value = { template: extra.template }; return }   // お気に入りは中身をまるごと使う
-  if (back || extra) addSheet.value = { ...(back || {}), ...(extra || {}) }
-}
+const adder = ref<InstanceType<typeof WorkAdd> | null>(null)
+function openAdd(d: string) { if (!canCreate.value) return; if (d < today) adder.value?.open({ kind: 'event', date: d }); else adder.value?.choose({}, d) }
+
 const okMsg = ref('')
 let _okT: ReturnType<typeof setTimeout> | undefined
 function say(m: string) { okMsg.value = m; clearTimeout(_okT); _okT = setTimeout(() => { okMsg.value = '' }, 2600) }
 onUnmounted(() => clearTimeout(_okT))
-function onAdded({ name, edited, removed }: { name: string, edited?: boolean, removed?: boolean }) { say(removed ? `「${name}」を消しました` : edited ? `「${name}」を直しました` : `「${name}」を足しました`) }
 
 // ── 予定ボード（予約台帳の形・2026-11-05）──
-// 空いているマス → その時間・その人で「やること」を足す
-function addAt({ row, start }: { row: string, start: string }) {
-  if (!canCreate.value || (date.value || today) < today) return   // 過ぎた日には足さない（User決定 2026-11-07）
-  addSheet.value = { startKind: 'task', date: date.value || today, time: start, who: row === 'all' ? 'all' : `p:${row}` }
-}
 const _assignOfRow = (row: string) => (row === 'all'
   ? { mode: people.value.some(p => !p.owner) ? 'all' : 'anyone' }
   : { mode: 'person', id: row, name: people.value.find(p => p.id === row)?.name || '' })
@@ -294,8 +277,8 @@ function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) 
         <Transition :name="`jp-${dayAnim}`">
     <DayTimeline
       :key="dayKey" :date="dayKey" :active="open" :today="today" :origin="origin" :timeline="timeline" :has-extra="!!selectedWork.length" :quick="quick" :can-add="false"
-      @close="closeDay" @step="stepDay" @add="openAdd()" @check="check" @open="openItem"
-      @add-at="addAt" @move="moveTask" @place="placeSomeday"
+      @close="closeDay" @step="stepDay" @add="openAdd(date || today)" @check="check" @open="openItem"
+      @move="moveTask" @place="placeSomeday"
     >
       <template #extra>
         <div v-for="x in selectedWork" :key="x.key" class="jp-extra"><small>{{ x.label }}{{ x.done?' · 完了':'' }}</small><b>{{ x.title }}</b></div>
@@ -316,7 +299,7 @@ function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) 
       </div>
     </div>
     <!-- ＋は1つだけ（2枚とも画面に固定の＋を持つと重なる）。一覧ではその日に、カレンダーでは今日で追加 -->
-    <button v-if="canCreate" type="button" :class="['app-fab', open ? 'dt-fab' : 'jp-fab']" :aria-label="open ? 'この日に追加' : '業務を追加'" @click="open ? openAdd() : (addSheet = { date: today })"><LineIcon name="plus" size="28" stroke="2.4" /></button>
+    <button v-if="canCreate" type="button" :class="['app-fab', open ? 'dt-fab' : 'jp-fab']" :aria-label="open ? 'この日に追加' : '業務を追加'" @click="openAdd(open ? date || today : today)"><LineIcon name="plus" size="28" stroke="2.4" /></button>
     <p v-if="err" class="jp-err jp-toast" role="alert">{{ err }}</p>
     <Teleport to="body">
       <div v-if="memoOpen" class="jp-sheet-bg pt-fade" @click.self="memoOpen = false">
@@ -328,13 +311,8 @@ function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) 
         </form>
       </div>
     </Teleport>
-    <WorkStack ref="works" @add="req => addSheet = req" />
-    <TaskAddSheet
-      v-if="addSheet" :date="_txt(addSheet.date) || date || today" :start-kind="_txt(addSheet.startKind)" :template="_opt(addSheet.template)"
-      :checklist="_opt(addSheet.checklist)" :draft="_opt(addSheet.draft)" :edit-of="_opt(addSheet.editOf)" :edit-event="_opt(addSheet.editEvent)" :edit-task-of="_opt(addSheet.editTaskOf)" :plan-id="_txt(addSheet.planId)" :preset-time="_txt(addSheet.time)" :preset-who="_txt(addSheet.who)"
-      @close="addSheet = null" @added="onAdded" @templates="toTemplates"
-    />
-    <ChecklistTemplatesPage v-if="ctOpen" @close="fromTemplates()" @use-checklist="t => fromTemplates({ checklist: t })" @use-template="t => fromTemplates({ template: t })" />
+    <WorkStack ref="works" @add="r => adder?.open(r)" />
+    <WorkAdd ref="adder" @sheet="id => works?.open({ type: 'template', id })" />
     <Teleport to="body">
       <Transition name="toast"><div v-if="okMsg" class="toast" data-type="success" role="status">{{ okMsg }}</div></Transition>
     </Teleport>

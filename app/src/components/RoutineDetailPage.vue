@@ -140,7 +140,7 @@ function go(x: WorkOpen) { sheet.value = ''; emit('open', x) }
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <WorkItems v-if="!simple" title="項目" :count="run ? `${run.filled} / ${run.total}` : String(items.length)" :items="items" :skippable="canMark" @pick="tick" @skip="none" />
     <TaskFiles :id="cl.id" of="routine" :editable="canReviseChecklist(cl) && !ended" />
-    <RoutineDetailSheets v-if="sheet" :cl="cl" :run="run" :open="sheet" @close="sheet = ''" @go="go" @say="say" @edit="emit('add', { editOf: cl })" />
+    <RoutineDetailSheets v-if="sheet" :cl="cl" :run="run" :open="sheet" @close="sheet = ''" @go="go" @say="say" @edit="emit('add', { editOf: cl, kind: 'repeat' })" />
     <CopyDatesSheet v-if="copying" :title="String(cl.name ?? '')" :sub="whenLabel(cl)" :source="date" :who="whoOfRoutine(cl)" :everyone="false" @close="copying = false" @copy="doCopy" />
     <Teleport to="body"><Transition name="toast"><div v-if="msg" class="toast" data-type="success" role="status">{{ msg }}</div></Transition></Teleport>
   </WorkPage>

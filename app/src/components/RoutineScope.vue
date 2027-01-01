@@ -45,7 +45,7 @@ legend { padding: 0 0 6px; font-size: 13.5px; font-weight: 800; }
 .seg button { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 13.5px; font-weight: 800; color: #526570; }
 .seg button.on { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(16,38,46,.15); }
 .seg button:disabled { opacity: .5; }
-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 700; }
+label { display: flex; align-items: center; justify-content: space-between; gap: 10px; white-space: nowrap; font-size: 14px; font-weight: 700; }
 select, input { min-height: 44px; border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 0 12px; font: inherit; font-size: 16px; color: var(--text); }
 small { font-size: 12.5px; color: #526570; }
 </style>

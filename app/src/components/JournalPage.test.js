@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 // 確認・お知らせはアプリの中のシート。答えは従来どおり confirm / alert の stub で決める（test-stubs/askConfirmBridge.js）
 vi.mock('../composables/askConfirm.js', async (orig) => (await import('../test-stubs/askConfirmBridge.js')).bridge(await orig()))
 import { createApp, h, nextTick } from 'vue'
+import { type, sheet, title, nameIn, go, group, chosen, tile, panel, pickDay } from '../test-stubs/workForm.js'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), saveTaskToD1: vi.fn(async () => true), loadTasksFromD1: vi.fn(async () => []), saveMovementToD1: vi.fn(async () => true),
@@ -24,15 +25,13 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = '' })
 
 
-// ＋ → 業務を追加（種類は入れた中身で決まる・User決定 2026-11-07）
-async function addForm(name = '') {
+// ＋ → 何を追加するかを選ぶ → その種類の登録（UX-001）
+async function addForm(name = '', kind = 'task') {
   await click(host.querySelector('.dt-fab'))
-  const form = document.body.querySelector('.ta')
-  if (name) { const t = form.querySelector('input[aria-label="名称"]'); t.value = name; t.dispatchEvent(new Event('input')); await tick() }
-  return form
+  await click(document.body.querySelector(`.wk-g [data-k=${kind}]`))
+  if (name) await type(nameIn(), name)
+  return sheet()
 }
-const row = (form, id) => form.querySelector(`[data-row="${id}"]`)
-const kindOf = form => form.querySelector('[data-test="kind"]').textContent
 // 日を押して、その日のタイムラインを開く
 async function openDay(key) {
   await click(host.querySelector(`.jm-c[data-date="${key}"]`))
@@ -99,12 +98,12 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await mount(JournalPage)
     expect(listOpen(), 'カレンダーのまま').toBe(false)
     await click(host.querySelector('.jp-fab'))
-    const form = document.body.querySelector('.ta')
-    expect(form.querySelector('[data-test="kind"]').textContent).toBe('本日')
-    const t = form.querySelector('input[aria-label="名称"]'); t.value = '備品の発注'; t.dispatchEvent(new Event('input')); await tick()
-    await click(form.querySelector('.ta-go'))
+    await click(document.body.querySelector('.wk-g [data-k=task]'))
+    expect(chosen('日付')).toEqual(['今日'])
+    await type(nameIn(), '備品の発注')
+    await click(go())
     expect(T.aliveTasks.value.find(x => x.text === '備品の発注')).toMatchObject({ date: localDateKey() })
-    expect(document.body.querySelector('.ta')).toBeNull()
+    expect(sheet()).toBeNull()
     expect(host.querySelector('.jp-fab'), '日を開いている間は日の＋だけ').not.toBeNull()
     await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
     expect(host.querySelector('.jp-fab')).toBeNull()
@@ -200,42 +199,22 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(document.body.querySelector('.wp h2').textContent).toContain(t.text)
   })
 
-  it('＋ → 日付を外すと「いつか」。今日の終日に出る', async () => {
+  it('＋ → 日付を未定にすると「いつか」。今日の終日に出る', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     await openDay(localDateKey())
     const form = await addForm('メニュー表の作り直し')
-    expect(kindOf(form)).toBe('本日')
-    await click(row(form, 'day'))
-    await click(btn('日付なし', form))
-    expect(kindOf(form)).toBe('日付なし')
-    await click(form.querySelector('.ta-go'))
+    expect(chosen('日付')).toEqual(['今日'])
+    await click(btn('未定', form))
+    await click(go())
     expect(T.somedayTasks.value.map(t => t.text)).toEqual(['メニュー表の作り直し'])
     const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('メニュー表の作り直し'))
     expect(ad.textContent).toContain('日付なし')
   })
 
-  it('管理者は「見せる人」の行で、全員／管理者だけを選べる（既定は全員）', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const T = await import('../composables/useTasks.js')
-    const { default: JournalPage } = await import('./JournalPage.vue')
-    T.addTask(localDateKey(), 'x')   // 何もない店の画面にしない
-    await mount(JournalPage)
-    await openDay(localDateKey())
-    let form = await addForm('面談の準備')
-    await click(row(form, 'vis'))
-    await click(btn('管理者だけ', form))
-    await click(form.querySelector('.ta-go'))
-    form = await addForm('冷蔵庫の掃除')
-    expect(row(form, 'vis').textContent).toContain('全員')
-    form.dispatchEvent(new Event('submit', { cancelable: true })); await tick()   // Enter でも足せる
-    const vis = Object.fromEntries(T.aliveTasks.value.map(t => [t.text, t.visibility ?? null]))
-    expect(vis).toEqual({ x: null, 面談の準備: 'admins', 冷蔵庫の掃除: null })
-  })
-
-  it('進行中: 締め切りを入れると「m/dまで」の進行中。済むまで毎日終日に出て、期限切れにもならない（押すと経過のある詳細）', async () => {
+  it('進行中: いつまでを決めて登録できる。済むまで毎日終日に出て、期限切れにもならない（押すと経過のある詳細）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     T.addTask(localDateKey(new Date(Date.now() - 2 * 86400_000)), '看板の張り替え', null, null, { progress: 'doing' })
@@ -248,15 +227,10 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(ad.querySelector('.dt-ct'))
     expect(document.body.querySelector('.wp textarea[aria-label="経過"]')).not.toBeNull()
     await click(document.body.querySelector('.wp .wd-back'))
-    const form = await addForm('製氷機の修理')
-    await click(row(form, 'deadline'))
+    await addForm('製氷機の修理', 'progress')
     const due = localDateKey(new Date(Date.now() + 3 * 86400_000))
-    let cell = form.querySelector(`.ta-cal [data-day="${due}"]`)
-    if (!cell) { await click(form.querySelector('[aria-label="次の月"]')); cell = form.querySelector(`.ta-cal [data-day="${due}"]`) }
-    await click(cell)
-    expect(kindOf(form)).toMatch(/^\d+\/\d+まで$/)
-    expect(form.textContent).not.toContain('次に見る')
-    await click(form.querySelector('.ta-go'))
+    await pickDay('いつまで', due)
+    await click(go())
     const { saveTaskToD1 } = await import('../composables/useStore.js')
     expect(saveTaskToD1).toHaveBeenLastCalledWith(expect.objectContaining({ text: '製氷機の修理', progress: 'doing', date: localDateKey(), deadline: due }))
     expect(host.querySelector('.dt').textContent).toContain('製氷機の修理')
@@ -318,29 +292,15 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(host.querySelector('.jm-grid').classList.contains('slide-prev')).toBe(true)
   })
 
-  it('担当は 全員／人 だけ（誰でも・未定は出さない）。自分が選べなければ全員（User決定 2026-10-28）', async () => {
-    const { localDateKey } = await import('../utils/localDate.js')
-    const { staffNames } = await import('../composables/useAuth.js')
-    const { default: JournalPage } = await import('./JournalPage.vue')
-    await mount(JournalPage)
-    staffNames.value = [{ id: 'o1', name: 'オーナー', owner: true }, { id: 's1', name: '佐藤' }]   // 読み込み（ログインなしは空）の後に置く
-    await openDay(localDateKey())
-    const form = await addForm()
-    expect(row(form, 'who').textContent).toContain('全員')
-    await click(row(form, 'who'))
-    expect([...form.querySelectorAll('.ta-list button span')].map(e => e.textContent)).toEqual(['全員', 'オーナー', '佐藤'])
-  })
-
   it('メモ: 追加のときに書け、タイムラインの行に出る。担当の人も書き足せる', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     await openDay(localDateKey())
-    const form = await addForm('製氷機の点検')
-    const note = form.querySelector('textarea[aria-label="メモ"]')
-    note.value = '業者 03-1234-5678'; note.dispatchEvent(new Event('input')); await tick()
-    await click(form.querySelector('.ta-go'))
+    await addForm('製氷機の点検')
+    await click(tile('メモ')); await type(panel().querySelector('textarea'), '業者 03-1234-5678')
+    await click(go())
     const t = T.aliveTasks.value.find(x => x.text === '製氷機の点検')
     expect(t.note).toBe('業者 03-1234-5678')
     const { saveTaskToD1 } = await import('../composables/useStore.js')
@@ -350,7 +310,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(T.aliveTasks.value.find(x => x.id === t.id).note).toBe('業者に連絡済み')
   })
 
-  it('「＋」で定期を選ぶと定期（チェック表）になる。月の見出しにチェック表・定期のボタンは無い（見本も無い）', async () => {
+  it('「＋」から繰り返しを登録できる。月の見出しにチェック表・定期のボタンは無い（見本も無い）', async () => {
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     expect(host.querySelector('[aria-label="ルーティンの設定"]')).toBeNull()
@@ -358,14 +318,10 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { saveChecklistToD1 } = await import('../composables/useStore.js')
     const { localDateKey } = await import('../utils/localDate.js')
     await openDay(localDateKey())
-    const form = await addForm('ゴミ出し')
-    await click(row(form, 'repeat'))
-    await click(btn('毎月', form))
-    await click(btn('月末', form))
-    expect(row(form, 'repeat').textContent).toContain('月末')
-    expect(kindOf(form)).toBe('繰り返し')
-    await click(btn('毎日', form))
-    await click(form.querySelector('.ta-go'))
+    await addForm('ゴミ出し', 'repeat')
+    await click(btn('毎月', group('いつ')))
+    await click(btn('毎日', group('いつ')))
+    await click(go())
     expect(saveChecklistToD1).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'ゴミ出し', items: [], repeat: 'daily' }))
   })
 
@@ -382,8 +338,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     if (host.querySelector(`.jm-c[data-date="${k(-1)}"]`)) {
       await openDay(k(-1))
       await click(host.querySelector('.dt-fab'))
-      expect(document.body.querySelector('.ta [data-test="kind"]').textContent).toBe('予定')
-      await click(btn('キャンセル', document.body.querySelector('.ta')))
+      expect(title()).toBe('予定を追加')
+      await click(btn('キャンセル', sheet()))
       await click(host.querySelector('.dt-back'))
     }
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)

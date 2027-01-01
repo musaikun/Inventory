@@ -73,7 +73,7 @@ const nums = computed((): Partial<Record<Tab, number>> => ({
 const tiles = computed((): DockTile[] => TABS.map(([k, label, icon]) => ({ k, label, icon, n: nums.value[k], pressed: tab.value === k, run: () => { tab.value = k } })))
 const making = ref(false)
 const canAdd = computed(() => (tab.value === 'mine' ? !!personal.value?.ready : tab.value === 'sheets' ? canAddTemplate.value : can('task.create')))
-function add() { if (tab.value === 'mine') personal.value?.open(); else if (tab.value === 'sheets') making.value = true; else emit('add', {}) }
+function add() { if (tab.value === 'mine') personal.value?.open(); else if (tab.value === 'sheets') making.value = true; else emit('add', tab.value === 'repeat' ? { kind: 'repeat' } : {}) }
 </script>
 
 <template>

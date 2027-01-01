@@ -22,7 +22,7 @@ function mount(onCopy=vi.fn()){
   const vm=app.mount(el)
   return {el,vm}
 }
-const button=label=>[...document.querySelectorAll('.private-sheet button, .wp button')].find(b=>b.textContent.includes(label))
+const button=label=>[...document.querySelectorAll('.wf button, .wp button')].find(b=>b.textContent.includes(label))
 afterEach(()=>{app?.unmount();vi.resetAllMocks()})
 it('毎週・毎日・未来・期限超過を区別',()=>{
   const t={...item,day:'2026-12-23',repeat:'weekly'}
@@ -64,12 +64,12 @@ it('アカウント変更でフォームと旧ユーザーの表示を消し、�
   await nextTick()
   button('編集').click()
   await nextTick()
-  expect(document.querySelector('.private-sheet input').value).toBe(item.text)
+  expect(document.querySelector('.wf-t').value).toBe(item.text)
   let resolve
   apiFetch.mockImplementationOnce(()=>new Promise(r=>{resolve=r}))
   currentStaff.value={id:'b'}
   await nextTick()
-  expect(document.querySelector('.private-sheet, .wp')).toBeNull()
+  expect(document.querySelector('.wf, .wp')).toBeNull()
   expect(vm.items).toEqual([])
   apiFetch.mockResolvedValueOnce({actor:'c',personal:[]})
   currentStaff.value={id:'c'}
@@ -85,7 +85,7 @@ it('個人用だけに登録し1人利用では共有操作を隠す',async()=>{
   await vi.waitFor(()=>expect(vm.ready).toBe(true))
   vm.open()
   await nextTick()
-  const input=document.querySelector('.private-sheet input')
+  const input=document.querySelector('.wf-t')
   input.value=item.text
   input.dispatchEvent(new Event('input'))
   await nextTick()
