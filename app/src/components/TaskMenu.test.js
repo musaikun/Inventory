@@ -1,4 +1,4 @@
-// 長押しのメニューの操作: 明日にする・定期にする・削除と「元に戻す」（UX-001・User 2026-12-28）
+// 長押しのメニューの操作: 日付を変える・定期にする・削除と「元に戻す」（UX-001・User 2026-12-28）
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
@@ -8,7 +8,7 @@ vi.mock('../composables/useAuth.js', async o => ({ ...await o(), can: () => true
 import TaskMenu from './TaskMenu.vue'
 import UndoBar from './UndoBar.vue'
 import { addTask, taskById, updateProgress } from '../composables/useTasks.js'
-import { canRepeat, canTomorrow, repeatChoices } from '../composables/taskActions.js'
+import { canMoveDay, canRepeat, moveDay, repeatChoices } from '../composables/taskActions.js'
 import { useHold } from '../composables/useHold.js'
 
 let app, host
@@ -27,14 +27,23 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeo
 afterEach(() => { app?.unmount(); host?.remove(); app = null; vi.useRealTimers() })
 
 describe('長押しのメニュー', () => {
-  it('明日にする。元に戻すと日付も時刻も戻る', async () => {
+  it('明日を押すと変わる。元に戻すと日付も時刻も戻る', async () => {
     const t = addTask('2026-12-28', 'ビールの発注', { mode: 'anyone' }, '15:00')
     await mount(t)
-    await press('明日にする')
+    await press('明日')
     expect([taskById(t.id).date, taskById(t.id).dueTime]).toEqual(['2026-12-29', '15:00'])
     expect(ev.close).toHaveBeenCalled()
     await press('元に戻す')
     expect([taskById(t.id).date, taskById(t.id).dueTime]).toEqual(['2026-12-28', '15:00'])
+  })
+  it('いつかの業務を明日にしたあとでも、いつかに戻せる。先の業務は今日にできる（User 2027-01-01）', async () => {
+    const t = addTask('', '換気扇の掃除', { mode: 'anyone' })
+    await mount(t); await press('明日')
+    expect(taskById(t.id).date).toBe('2026-12-29')
+    await press('いつか'); expect(taskById(t.id).date).toBe('')
+    const n = addTask('2026-12-31', '棚卸の準備', { mode: 'anyone' })
+    expect(moveDay(n, '2026-12-28')).toBe('')
+    expect(taskById(n.id).date).toBe('2026-12-28')
   })
   it('定期にすると元の業務は残らない。元に戻すと、業務が戻って定期が消える', async () => {
     const t = addTask('2026-12-31', '棚の清掃', { mode: 'anyone' }, '09:00')
@@ -63,9 +72,10 @@ describe('長押しのメニュー', () => {
     const prog = addTask('2026-12-28', '修理', { mode: 'anyone' }, null, { progress: 'doing' })
     const secret = addTask('2026-12-28', '面談', { mode: 'anyone' }, null, { visibility: 'admins' })
     expect([all, prog, secret].map(canRepeat)).toEqual([false, false, false])
-    expect([past, prog].map(canTomorrow)).toEqual([true, false])
+    expect([past, prog].map(canMoveDay)).toEqual([true, false])
     updateProgress(past.id, { deadline: '2026-12-28' })
-    expect(canTomorrow(taskById(past.id)), '締め切りを越える').toBe(false)
+    expect(moveDay(taskById(past.id), '2026-12-29')).toContain('締め切り（今日）')
+    expect(taskById(past.id).date).toBe('2026-12-20')
   })
   it('削除も元に戻せる。長押しの指を離した click では何も押さない', async () => {
     const t = addTask('2026-12-28', '掲示', { mode: 'anyone' })

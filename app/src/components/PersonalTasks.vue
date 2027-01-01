@@ -7,8 +7,9 @@ import TaskAddSheet from './TaskAddSheet.vue'
 import TaskFiles from './TaskFiles.vue'
 import WorkPage from './WorkPage.vue'
 import WorkSheet from './WorkSheet.vue'
+import DayPick from './DayPick.vue'
 import {workDock} from '../composables/workDock.js'
-import {dayAfter} from '../composables/taskActions.js'
+import {dayPlus} from '../composables/taskFormState'
 import type {RegistrationTargets} from '../composables/registrationTargets.js'
 import {repeatWords} from '../services/repeatWords.js'
 
@@ -52,7 +53,10 @@ async function copy(t:PersonalItem) {
   close()
   emit('copy',{name:t.text,day:t.day>today.value?t.day:today.value})
 }
-const sheet=ref<''|'log'|'end'>('')
+const sheet=ref<''|'day'|'log'|'end'>('')
+const SHEET={day:'日付を変える',log:'記録',end:'終わらせる'}
+const quick=computed(()=>[{label:'今日',day:today.value},{label:'明日',day:dayPlus(today.value,1)}])
+async function move(t:PersonalItem,day:string){ if(day!==t.day) await save({op:'edit',text:t.text,day,repeat:t.repeat},t); sheet.value='' }
 const logs=computed(()=>[...(shown.value?.completed??[])].sort().reverse())
 const dock=computed(()=>{
   const t=shown.value
@@ -60,7 +64,7 @@ const dock=computed(()=>{
   const once=t.repeat==='once', open=!(once && t.completed.length)
   return workDock({
     done:{label:!done(t)?'済みにする':scheduled(t,today.value)?'済みを戻す':'済み',pressed:done(t),run:scheduled(t,today.value)?()=>toggle(t):undefined},
-    later:{run:once&&open&&t.day<dayAfter(today.value)?()=>save({op:'edit',text:t.text,day:dayAfter(today.value),repeat:t.repeat},t):undefined},
+    later:{run:once&&open?()=>{sheet.value='day'}:undefined},
     log:{sub:t.completed.length?`${t.completed.length}回`:'',run:()=>{sheet.value='log'}},
     edit:{run:open?()=>form(t):undefined},
     repeat:{sub:once?(open?'にする':''):describe(t),on:!once,run:open&&!t.completed.length?()=>form(t):undefined},
@@ -77,8 +81,9 @@ defineExpose({ready,tried,failed,load,busy,error,saveError,items,active,today,sc
   >
     <p v-if="error" role="alert">{{ error }}</p>
     <TaskFiles :id="shown.id" of="personal" :editable="!(shown.repeat==='once' && shown.completed.length)" />
-    <WorkSheet v-if="sheet" :title="sheet==='log'?'記録':'終わらせる'" @close="sheet=''">
-      <template v-if="sheet==='log'">
+    <WorkSheet v-if="sheet" :title="SHEET[sheet]" @close="sheet=''">
+      <DayPick v-if="sheet==='day'" :model-value="shown.day" :today="today" :quick="quick" :min="today" label="日付" @update:model-value="move(shown,$event)" />
+      <template v-else-if="sheet==='log'">
         <p v-for="d in logs" :key="d">{{ d.replaceAll('-','/') }} 済み</p>
         <p v-if="!logs.length">まだ記録はありません</p>
       </template>

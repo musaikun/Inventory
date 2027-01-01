@@ -26,7 +26,8 @@ test('詳細の帯: 外を触っても閉じない・引き上げ・書く間は
   await grip.tap()
   await expect(copy).not.toBeInViewport()
 
-  await wp.getByLabel('メモに追記').tap()
+  await wp.locator('[data-k=memo]').tap()
+  await expect(wp.getByLabel('メモに追記')).toBeFocused()
   await expect(wp.locator('[data-k=edit]'), '書いている間は帯を隠す').not.toBeInViewport()
   await page.evaluate(() => document.activeElement.blur())
   await expect(wp.locator('[data-k=edit]')).toBeInViewport({ ratio: 1 })

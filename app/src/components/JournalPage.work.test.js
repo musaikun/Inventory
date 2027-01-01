@@ -40,8 +40,6 @@ describe('子タスク・いつか→始める', () => {
     expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps.map(x => x.text)).toEqual(['業者に聞く'])
     await click(btn('業者に聞く', sh))
     expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps[0].done).toBe(true)
-    await click(btn('始める', sh))
-    expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除')).toMatchObject({ progress: 'doing', date: localDateKey() })
   })
 })
 

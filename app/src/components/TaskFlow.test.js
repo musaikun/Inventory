@@ -14,7 +14,7 @@ vi.mock('../composables/useDeviceId.js', () => ({ isMeId: id => id === 'me' }))
 vi.mock('../composables/useAuth.js', () => ({ isAdmin: admin, isAuthenticated: { value: true }, currentStaff: { value: { id: 'me' } } }))
 vi.mock('../composables/useTasks.js', () => ({ isTaskSyncing: () => false, pullTasks: vi.fn(async () => true), isEvent: () => false, isAutoTask: () => false, canToggleTask: () => true, canUndoDone: () => true, toggleTask: vi.fn(), reopenProgress: vi.fn(), isAssignedToMe: t => t.assigneeId === 'me' }))
 
-const base = { id: 't', text: '検品', updatedAt: 'v1', assign: 'person', assigneeId: 'me', createdById: 'x', startedAt: null, returnedBy: null, closedAt: null, reopenReason: null }
+const base = { id: 't', text: '検品', date: '2026-12-28', updatedAt: 'v1', assign: 'person', assigneeId: 'me', createdById: 'x', startedAt: null, returnedBy: null, closedAt: null, reopenReason: null }
 function show(more, part) {
   const task = reactive({ ...base, ...more }), root = document.createElement('div'), app = createApp(TaskFlow, { task, canEdit: true, part })
   app.mount(root)
@@ -39,6 +39,11 @@ it('担当は開始と差し戻し。理由をやめたら送らない', async (
   expect(apiFetch).not.toHaveBeenCalled()
   await vi.waitFor(async () => { press('作業を開始'); await nextTick(); expect(apiFetch).toHaveBeenCalledOnce() })
   expect(body()).toMatchObject({ claimTaskId: 't', expectedAt: 'v1', assignmentAction: 'start' })
+  app.unmount()
+})
+it('いつか（日付なし）の業務には「作業を開始」を出さない', () => {
+  const { app, names } = show({ date: '' })
+  expect(names()).toEqual(['登録した人に差し戻す'])
   app.unmount()
 })
 it('登録した人は対応不要で終了でき、終えると理由だけが出る（戻すのは詳細の帯）', async () => {

@@ -55,7 +55,7 @@ test('業務を長押しするとメニューが出る。指を離しても閉�
   const menu = page.getByRole('dialog', { name: 'ビールの発注の操作' })
   await expect(menu).toBeVisible()
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await menu.getByRole('button', { name: '明日にする' }).tap()
+  await menu.getByRole('button', { name: '明日', exact: true }).tap()
   await expect(menu).toHaveCount(0)
   await expect(page.locator('.ht-box.td')).not.toContainText('ビールの発注')
   await page.getByRole('button', { name: '元に戻す' }).tap()

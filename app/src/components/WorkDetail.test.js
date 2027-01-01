@@ -37,10 +37,36 @@ describe('業務の詳細の帯', () => {
     const rest = ['記録', '編集', 'お気に入り', '繰り返し', 'チェック表', '設定', 'コピー', '終わらせる']
     const add = (date, name, o) => T.addTask(date, name, null, null, o).id
     for (const [id, want] of [
-      [add(today, 'ゴミ出し'), ['済みにする', '明日にする', 'リマインド', 'メモ', ...rest]],
+      [add(today, 'ゴミ出し'), ['済みにする', '日付を変える', 'リマインド', 'メモ', ...rest]],
       [add(today, '修理', { progress: 'doing' }), ['済みにする', '待ちにする', 'リマインド', '経過を書く', ...rest]],
-      [add('', '棚の補修'), ['済みにする', '今日にする', 'リマインド', 'メモ', ...rest]],
+      [add('', '棚の補修'), ['済みにする', '日付を変える', 'リマインド', 'メモ', ...rest]],
     ]) { await open({ type: 'task', id }); expect(labels()).toEqual(want) }
+  })
+  it('メモは帯から書く。書いたあとは本文に出て、そこから編集・追記できる（User 2027-01-01）', async () => {
+    await mount()
+    const T = await import('../composables/useTasks.js'), t = T.addTask(today, 'ゴミ出し')
+    await open({ type: 'task', id: t.id })
+    const memo = () => top().querySelector('.tm'), names = () => [...memo().querySelectorAll('.tm-h button')].map(b => b.textContent)
+    expect(memo(), 'メモが無いうちは何も出さない').toBeNull()
+    await click(tile('memo'))
+    const ta = memo().querySelector('textarea'); ta.value = '裏口の鍵は棚'; ta.dispatchEvent(new Event('input')); await tick()
+    await click(memo().querySelector('.tm-save'))
+    expect(memo().textContent).toContain('裏口の鍵は棚')
+    expect(memo().querySelector('textarea')).toBeNull()
+    expect(names()).toEqual(['編集', '追記'])
+    await click(tile('memo'))
+    expect(memo().querySelector('textarea').getAttribute('aria-label')).toBe('メモに追記')
+  })
+  it('いつかの業務は、帯から今日にできる。「始める」のボタンは無い', async () => {
+    await mount()
+    const T = await import('../composables/useTasks.js'), t = T.addTask('', '棚の補修')
+    await open({ type: 'task', id: t.id })
+    expect(top().textContent).not.toContain('始める')
+    await click(tile('later'))
+    await click([...sheet().querySelectorAll('button')].find(b => b.textContent === '今日'))
+    expect(T.taskById(t.id)).toMatchObject({ date: today })
+    expect(T.taskById(t.id).progress ?? null).toBeNull()
+    expect(sheet()).toBeNull()
   })
   it('帯の外を触っても閉じない。矢印で引き上げると残りを押せる', async () => {
     await mount()

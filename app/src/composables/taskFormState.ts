@@ -200,3 +200,9 @@ export function formKey(f: TaskForm): string {
 }
 /** 明日などの日付 */
 export const dayPlus = (day: string, n: number): string => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return localDateKey(d) }
+/** 「今日」「明日」「1/5（火）」。年が違えば年も、日付が無ければ「いつか」 */
+export function dayWords(today: string, day: string): string {
+  if (!day) return 'いつか'
+  const d = new Date(`${day}T12:00:00`), year = day.slice(0, 4) === today.slice(0, 4) ? '' : `${d.getFullYear()}/`
+  return day === today ? '今日' : day === dayPlus(today, 1) ? '明日' : `${year}${d.getMonth() + 1}/${d.getDate()}（${'日月火水木金土'.charAt(d.getDay())}）`
+}

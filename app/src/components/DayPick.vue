@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import LineIcon from './LineIcon.vue'
 import TaskRegistrationMonth from './TaskRegistrationMonth.vue'
 import { useLayerWhile } from '../composables/useEscapeKey.js'
-import { dayPlus } from '../composables/taskFormState'
+import { dayWords } from '../composables/taskFormState'
 
 // quick: 先に並べる日。none: 日付を決めないときの言葉（無ければ出さない）。min: これより前は選べない（''＝過ぎた日も選べる）
 const props = defineProps<{ today: string, quick: readonly { label: string, day: string }[], min: string, label: string, none?: string }>()
@@ -12,10 +12,7 @@ const day = defineModel<string>({ required: true })
 const open = ref(false)
 useLayerWhile(() => open.value, () => { open.value = false })
 const other = computed(() => !!day.value && !props.quick.some(x => x.day === day.value))
-const words = computed(() => {
-  const d = new Date(`${day.value}T12:00:00`), year = day.value.slice(0, 4) === props.today.slice(0, 4) ? '' : `${d.getFullYear()}/`
-  return day.value === props.today ? '今日' : day.value === dayPlus(props.today, 1) ? '明日' : `${year}${d.getMonth() + 1}/${d.getDate()}（${'日月火水木金土'.charAt(d.getDay())}）`
-})
+const words = computed(() => dayWords(props.today, day.value))
 function pick(k: string) { if (k >= props.min) { day.value = k; open.value = false } }
 </script>
 

@@ -2,6 +2,7 @@
 /** タスク・進行中・予定・いつかの詳細の帯から開くシート（UX-001）。どれを開くかは親（TaskDetailPage）が持つ */
 import { computed, ref } from 'vue'
 import WorkSheet from './WorkSheet.vue'
+import DayMove from './DayMove.vue'
 import TaskRemind from './TaskRemind.vue'
 import TaskClaimButton from './TaskClaimButton.vue'
 import TaskFlow from './TaskFlow.vue'
@@ -19,10 +20,10 @@ import { taskOptions } from '../composables/taskFeatures.js'
 import { errorText } from '../utils/errorText.js'
 import type { WorkOpen } from '../composables/workDock.js'
 
-export type TaskSheet = 'undo' | 'remind' | 'who' | 'log' | 'fav' | 'repeat' | 'sheet' | 'set' | 'end'
+export type TaskSheet = 'undo' | 'day' | 'remind' | 'who' | 'log' | 'fav' | 'repeat' | 'sheet' | 'set' | 'end'
 const props = defineProps<{ task: Task, open: TaskSheet, log: readonly { k: string, v: string }[] }>()
 const emit = defineEmits<{ close: [], go: [x: WorkOpen], say: [m: string] }>()
-const TITLE: Record<TaskSheet, string> = { undo: '済みを戻す・再対応', remind: 'リマインド', who: '担当', log: '記録', fav: 'お気に入り', repeat: '繰り返しにする', sheet: 'チェック表', set: '設定', end: '終わらせる' }
+const TITLE: Record<TaskSheet, string> = { undo: '済みを戻す・再対応', day: '日付を変える', remind: 'リマインド', who: '担当', log: '記録', fav: 'お気に入り', repeat: '繰り返しにする', sheet: 'チェック表', set: '設定', end: '終わらせる' }
 const fav = computed(() => favOfTask(props.task))
 const busy = ref(false), err = ref('')
 async function run(fn: () => Promise<unknown>, done: string, failed: string) {
@@ -48,6 +49,7 @@ function remove() { if (deleteTask(props.task)) emit('close') }
   <WorkSheet :title="TITLE[open]" @close="emit('close')">
     <p v-if="err" role="alert">{{ err }}</p>
     <TaskRework v-if="open === 'undo'" :task="task" :busy="sending" @run="rework" />
+    <DayMove v-else-if="open === 'day'" :task="task" @done="emit('close')" />
     <TaskRemind v-else-if="open === 'remind'" :task="task" @done="emit('close')" />
     <template v-else-if="open === 'who'">
       <TaskClaimButton :task="task" detail part="more" /><TaskFlow :task="task" part="assign" />
