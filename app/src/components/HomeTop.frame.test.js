@@ -126,15 +126,18 @@ describe('背景', () => {
 })
 
 describe('2画面（本日の状況・メニュー）', () => {
-  it('前に開いていたメニューの画面から始める', async () => {
-    const { STORAGE_KEYS } = await import('../utils/storageKeys.js')
-    localStorage.setItem(STORAGE_KEYS.homePage, '1')
+  it('ホームから始める。棚卸などから戻ったときは、いた方のまま', async () => {
+    const { homePage } = await import('../composables/nav.js')
+    await mountTop()
+    expect(tab('ホーム').getAttribute('aria-selected')).toBe('true')
+    app.unmount(); host.remove()
+    homePage.value = 1
     await mountTop()
     expect(tab('メニュー').getAttribute('aria-selected')).toBe('true')
+    homePage.value = 0
   })
-  it('横に払って止まった画面を覚える。払っている途中はタブの線がついてくる', async () => {
+  it('横に払うと切り替わる。払っている途中はタブの線がついてくる', async () => {
     vi.useFakeTimers()
-    const { STORAGE_KEYS } = await import('../utils/storageKeys.js')
     await mountTop()
     expect(tab('ホーム').getAttribute('aria-selected')).toBe('true')
     const body = host.querySelector('.ht-body')
@@ -142,13 +145,12 @@ describe('2画面（本日の状況・メニュー）', () => {
     body.scrollLeft = 300
     body.dispatchEvent(new Event('scroll')); await tick()
     expect(tab('メニュー').getAttribute('aria-selected')).toBe('true')
-    expect(localStorage.getItem(STORAGE_KEYS.homePage)).toBe('1')
     expect(host.querySelector('.mt-bar').classList.contains('drag')).toBe(true)
     vi.advanceTimersByTime(100); await tick()
     expect(host.querySelector('.mt-bar').classList.contains('drag')).toBe(false)
     body.scrollLeft = 100
     body.dispatchEvent(new Event('scroll')); await tick()
-    expect(localStorage.getItem(STORAGE_KEYS.homePage)).toBe('0')
+    expect(tab('ホーム').getAttribute('aria-selected')).toBe('true')
   })
   it('タブを押すとその画面の位置へ動かす', async () => {
     await mountTop()

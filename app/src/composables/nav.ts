@@ -26,6 +26,8 @@ interface NavState { pt: 2, keys: unknown[], root?: boolean }
 
 const _layers: NavLayer[] = []
 export const modalLayerCount = ref(0)
+/** ホームの2画面のどちらにいたか（0: ホーム / 1: メニュー）。棚卸などから戻ったとき用。アプリを開き直せば 0 から */
+export const homePage = ref(0)
 
 const ROOT = { pt: 2, keys: [], root: true }
 function _cur(): NavState | null {
@@ -152,6 +154,13 @@ export function armRootGuard(): void {
 }
 export function isAtRoot(): boolean { const c = _cur(); return !c || !!c.root }
 
+/** ログアウトしたとき: 開いていた画面を忘れる。次にログインした人はホームから始まる（User 2027-01-01） */
+export function forgetScreens(): void {
+  homePage.value = 0
+  // 空の並びではなく「履歴が無い」に戻す。次の起動は、アプリを開き直したのと同じ扱い（進行中の棚卸へも入れる）
+  try { history.replaceState(null, '') } catch { /* 履歴を触れない環境 */ }
+}
+
 // ── 再読み込みで開き直す ─────────────────────────────────────────────────
 type Restorer = (arg: string) => void
 const _restorers = new Map<string, Restorer>()   // 名前 → (引数) => void
@@ -188,4 +197,4 @@ export function restoreLayers(): Promise<void> {
 }
 
 /** テスト用: 状態を初めに戻す */
-export function _resetNav(): void { _layers.length = 0; modalLayerCount.value = 0; _allowExit = false; _restorers.clear() }
+export function _resetNav(): void { _layers.length = 0; modalLayerCount.value = 0; homePage.value = 0; _allowExit = false; _restorers.clear() }

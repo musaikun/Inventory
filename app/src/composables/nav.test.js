@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { nextTick } from 'vue'
-import { pushModalLayer, handleBack, openLayerKeys, initNavHistory, _resetNav } from './nav.js'
+import { pushModalLayer, handleBack, openLayerKeys, initNavHistory, restoreLayers, registerRestorer, forgetScreens, _resetNav } from './nav.js'
 
 let roots = 0
 const onPop = () => handleBack({ onRoot: () => { roots++ } })
@@ -56,4 +56,14 @@ describe('nav: 戻るは直前に開いていたところへ', () => {
     expect(history.length).toBe(len)
     expect(history.state.keys).toEqual(['sub:x', 'item:z'])
   })
+})
+
+it('ログアウトで忘れると、次に読み込んでも前の画面を開き直さない', async () => {
+  const opened = []
+  registerRestorer('settings', () => opened.push('settings'))
+  const a = pushModalLayer(() => a.release(), { key: 'settings' })
+  a.release(); forgetScreens()
+  await restoreLayers()
+  expect(opened).toEqual([])
+  await back(); expect(roots, '履歴は壊れず、いちばん下で終了の確認').toBe(1)
 })

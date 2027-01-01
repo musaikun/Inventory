@@ -2,7 +2,7 @@
 // 続けて戻る（間にタップなし）でも途中でアプリを離れない。履歴には開いている層の名前の並びを持たせる（nav.js）。
 // 再読み込みは開いていた画面のまま（User 2026-12-05）
 import { test, expect } from '@playwright/test'
-import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake } from './helpers.js'
+import { PIN, acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, completeStocktake } from './helpers.js'
 import { openStockTab, openItemSheet } from './stockHelpers.js'
 
 const keys = page => page.evaluate(() => history.state?.keys ?? null)
@@ -105,5 +105,23 @@ test('設定 → 店名を直す → 戻る は直すのをやめて設定のま
   await expect(page.locator('.stp .sl-edit')).toHaveCount(0)
   await expect(page.locator('.stp')).toBeVisible()
   await back(page)
+  await expect(page.locator('.stp')).toHaveCount(0)
+})
+
+// User報告 2027-01-01: 設定からログアウトすると、次のログインが設定から始まっていた
+test('メニュー → 設定 でログアウトしても、次のログインはホームから', async ({ page }) => {
+  acceptDialogs(page)
+  const code = await registerStore(page)
+  await page.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).dispatchEvent('click'); await page.waitForTimeout(600)
+  await page.locator('.ht-sc', { hasText: '設定' }).click()
+  await page.getByRole('button', { name: 'ログアウト', exact: true }).click()
+  await page.getByRole('button', { name: 'ログアウト', exact: true }).last().click()
+  // helpers の login は読み込み直すので使わない（続けて同じ画面でログインする）
+  await page.getByText('ログイン・店舗の登録').click()
+  await page.getByPlaceholder('例：ABCDEF').first().fill(code)
+  await page.getByPlaceholder('●●●●●●', { exact: true }).first().fill(PIN)
+  await page.getByRole('button', { name: /ログイン/ }).last().click()
+  await expect(page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.waitForTimeout(800)   // 開き直しは読み込みの後に来る
   await expect(page.locator('.stp')).toHaveCount(0)
 })

@@ -25,9 +25,8 @@ it('起動の画面などが重なっている間は待ち、見えてから1回
   await vi.runAllTimersAsync(); expect(el.style.scrollSnapType).toBe('')
   app.unmount(); start(); vi.advanceTimersByTime(3000); expect(moved, '次からは動かない').toHaveLength(2)
 })
-it('触るとやめる。メニューから始まったときは逆へ', () => {
-  page.value = 1; start(); vi.advanceTimersByTime(1000)
-  expect(moved[0]).toBe('translateX(72%)')
+it('触るとやめる', () => {
+  start(); vi.advanceTimersByTime(1000)
   peek.stop(); expect(cancelled).toBe(2)
 })
 it('先に自分で切り替えた人には見せない', async () => {
