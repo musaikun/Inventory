@@ -3,7 +3,7 @@ import { it, expect } from 'vitest'
 import { KINDS, kindTile, kindView } from './useHomeKinds.js'
 
 const Z = { left: 0, total: 0 }
-const all = x => ({ past: Z, today: Z, routine: Z, prog: Z, future: Z, someday: Z, ...x })
+const all = x => ({ past: Z, today: Z, routine: Z, future: Z, someday: Z, ...x })
 const tile = (c, load = 'ok') => { const t = kindTile(KINDS[0], c, load); return [t.text, t.short, t.on, t.late] }
 
 it('残りの数・全部済み・無し・予定だけ・読めていない、を分ける。中身の無いものは押せない', () => {
@@ -23,9 +23,9 @@ it('要確認は残りに足さず印にする。残っている間は全部終�
   expect(kindView('routine', 'routine', c, 'ok')).toMatchObject({ alert: false, allDone: false, next: { k: 'today', title: '要確認', left: 1 } })
 })
 it('次は、期限超過・今日・繰り返しの順で残りのあるもの。3つとも終わったら全部終わり', () => {
-  const c = all({ today: { left: 0, total: 2 }, routine: { left: 3, total: 4 }, prog: { left: 1, total: 1 } })
+  const c = all({ today: { left: 0, total: 2 }, routine: { left: 3, total: 4 } })
   expect(kindView('today', 'today', c, 'ok')).toMatchObject({ show: true, next: { k: 'routine', left: 3 }, allDone: false })
-  expect(kindView('prog', 'today', c, 'ok')).toMatchObject({ show: false, next: null, allDone: false })
+  expect(kindView('future', 'today', c, 'ok')).toMatchObject({ show: false, next: null, allDone: false })
   const d = all({ today: { left: 0, total: 2 } })
   expect(kindView('today', 'today', d, 'ok')).toMatchObject({ next: null, allDone: true })
   expect(kindView('today', 'today', d, 'loading').allDone, '読めるまでは終わったと言わない').toBe(false)

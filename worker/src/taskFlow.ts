@@ -5,7 +5,7 @@ import { serverUpdatedAt } from './taskPatch.js'
 import { responsibleAdmin } from './staffJoinTask.js'
 
 // 作業の開始・差し戻し・対応不要で終了（UX-001・migration 0066）。認証・店舗・IDと版の形式は changeClaim で検査済み。
-export const FLOW_ACTIONS: readonly string[] = ['start', 'return', 'close', 'revive', 'ackReopen']
+export const FLOW_ACTIONS: readonly string[] = ['start', 'stop', 'return', 'close', 'revive', 'ackReopen']
 const REASON_MAX = 100
 const CONFLICT = { _status: 409, error: '担当や内容が更新されました。最新の業務を確認してください' }
 /** 人が作った共有の業務だけ（参加申請・管理者だけ・イベント・アプリが作ったもの・「全員」は除く） */
@@ -28,6 +28,8 @@ export async function changeFlow({ db, code, actor, id, version, action, push }:
   const plans: Record<string, Plan> = {
     start: { where: mine + ' AND started_at IS NULL AND progress IS NULL', binds: [actor.id],
       set: 'started_at=?', values: [at], log: 'edit', changes: {} },
+    stop: { where: mine + ' AND started_at IS NOT NULL AND progress IS NULL', binds: [actor.id],
+      set: 'started_at=NULL', values: [], log: 'edit', changes: {} },
     // 引き受けたものは「誰でも」へ、割り振られたものは「未定」にして作った人へ返す
     return: { where: mine + ' AND handoff_to IS NULL AND (claimed_by IS NOT NULL OR created_by_id<>?)', binds: [actor.id, actor.id],
       set: "assign_mode=CASE WHEN claimed_by IS NOT NULL THEN 'anyone' ELSE 'none' END,assignee_id=NULL,assignee_name=NULL,returned_by=?,returned_name=?,return_reason=?",

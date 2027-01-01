@@ -67,10 +67,6 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-nm b { font-size: 14.5px; font-weight: 500; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
 /* まだ開いていない業務は名前を太字に。左の「・」と紛れるので、点は足さない（User 2027-01-01） */
 .ht-card.fresh .ht-nm b { font-weight: 800; }
-.ht-bar { position: relative; height: 4px; border-radius: 2px; background: #dde7ea; }
-.ht-bar i { display: block; height: 100%; background: #7d8381; border-radius: 2px; }
-/* 予定ではここまで（始まり〜締め切りの今日の位置） */
-.ht-bar s { position: absolute; top: -3px; width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: var(--accent-ink); }
 .ht-now { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900; color: #2e2f2e; font-variant-numeric: tabular-nums; padding: 2px 0; }
 .ht-now::before, .ht-now::after { content: ""; height: 1.5px; background: var(--accent-ink); opacity: .45; }
 .ht-now::before { width: 8px; } .ht-now::after { flex: 1; }
@@ -91,3 +87,4 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 
 .ht-dayh{margin:0;padding:8px 3px 0;font-size:13px;font-weight:700;color:#4c6069}
 .ht-dayh.gap,section+.ht-dayh{margin-top:6px;border-top:1px solid var(--ln)}
+.hw+.ht-dayh{margin-top:0;border-top:0}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * ホームの「今日のタスク」（UX-001・モック docs/mocks/ux-01-home.html）。
- * 共有・自分のみ（非公開）・全員完了を1つの一覧に。先頭は要確認と本日の予定（slot top）、自分の分。見出しは 済み / 全部。
+ * 共有・自分のみ（非公開）・全員完了を1つの一覧に。先頭は要確認・作業中・本日の予定（slot top）、自分の分。見出しは 済み / 全部。
  * 引き受けられる・担当者未定・自分以外・完了済みは、その下で開閉する。共有の行の中身は slot（HomeTop の HomeTaskCard）
  */
 import { computed } from 'vue'
@@ -26,11 +26,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ retry: [], next: [k: HomeKind], open: [r: TodayRow], check: [r: TodayRow] }>()
 const rows = computed((): TodayRow[] => props.list.map(r => (props.split ? r : { ...r, who: 'me' })))
-const left = (who: TodayWho) => byTime(rows.value.filter(r => r.who === who && !r.done))
+const left = (who: TodayWho) => byTime(rows.value.filter(r => r.who === who && !r.done && !r.working))
 const PARTS = [{ k: 'me', title: '' }, { k: 'offer', title: '引き受けられる' }, { k: 'none', title: '担当者未定' }, { k: 'others', title: '自分以外' }] as const
 const parts = computed(() => PARTS.map(p => ({ ...p, rows: left(p.k) })).filter(p => p.rows.length))
 const own = computed(() => rows.value.filter(r => r.who === 'me'))
-const ownDone = computed(() => own.value.filter(r => r.done).length)
+const ownNone = computed(() => (!own.value.length ? '自分のタスクはありません' : own.value.every(r => r.done) ? '自分のタスクは、全部終わりました' : own.value.every(r => r.done || r.working) ? '自分のタスクは、ほかにありません' : ''))
 const done = computed(() => rows.value.filter(r => r.done))
 // 今の時刻の線（自分の分の、その行の前）
 const nowKey = computed(() => parts.value.find(p => p.k === 'me')?.rows.find(r => { const x = props.rowOf.get(r.key); return x && !x.tag && r.time && r.time >= props.now })?.key ?? '')
@@ -43,7 +43,7 @@ const badge = (list: readonly TodayRow[]) => ({ late: list.some(r => r.late), fr
   <p v-if="load === 'failed'" class="miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="emit('retry')">再読み込み</button></p>
   <HomePanel k="today" class="td" title="今日のタスク" :v="v" counted @next="k => emit('next', k)">
     <template #top><slot name="top" /></template>
-    <span v-if="v.left && ownDone === own.length" class="ht-none">{{ own.length ? '自分のタスクは、全部終わりました' : '自分のタスクはありません' }}</span>
+    <span v-if="v.left && ownNone" class="ht-none">{{ ownNone }}</span>
     <component
       :is="p.title ? HomeSection : 'div'" v-for="p in parts" :key="p.k"
       v-bind="p.title ? { class: `w-${p.k}`, k: p.k, title: p.title, n: p.rows.length, ...badge(p.rows) } : { class: 'own' }"

@@ -34,6 +34,15 @@ it('開始できるのは担当だけ。担当が変わるか済めば消える'
   h.sqlite.exec("UPDATE tasks SET done_at='2026-12-01'")
   expect((await read('b')).startedAt).toBeNull()
 })
+it('開始の取り消しは担当だけ。取り消すと始める前に戻り、また始められる', async () => {
+  const { run, read } = await setup()
+  expect((await run('a', 'stop'))._status).toBe(409)
+  await run('a', 'start')
+  expect((await run('b', 'stop'))._status).toBe(409)
+  expect((await run('a', 'stop')).ok).toBe(true)
+  expect((await read('a')).startedAt).toBeNull()
+  expect((await run('a', 'start')).ok).toBe(true)
+})
 it('差し戻しは理由が要り、担当は未定になって作った人へ届く。引き受けたものは誰でもへ', async () => {
   const { h, run, read, push } = await setup()
   expect((await run('a', 'return'))._status).toBe(400)

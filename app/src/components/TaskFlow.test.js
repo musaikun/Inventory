@@ -70,3 +70,20 @@ it('詳細では、開始は上に、差し戻しと終了は「その他の操�
 it('差し戻しは担当の組にだけ出る', () => {
   for (const [part, n] of [['top', 0], ['assign', 1], ['more', 0]]) { const x = show({}, part); expect(x.names().filter(t => t === '登録した人に差し戻す'), part).toHaveLength(n); x.app.unmount() }
 })
+
+it('始めると閉じてホームへ移し、始めたあとは誰がいつからかと取り消しを出す。取り消しは対応する Worker だけ', async () => {
+  const { taskStop } = await import('../composables/taskFeatures.js'), { startedId } = await import('../composables/startedWork.js'), { undoBar } = await import('../composables/undoBar.js')
+  taskStop.value = true; startedId.value = ''
+  const a = show()
+  a.press('作業を開始')
+  await vi.waitFor(() => expect(startedId.value).toBe('t'))
+  expect([undoBar.value.text, !!undoBar.value.back]).toEqual(['作業を開始しました', true])
+  a.app.unmount()
+  const b = show({ startedAt: new Date(Date.now() - 30 * 60_000).toISOString() }, 'top')
+  expect(b.root.textContent).toContain('あなたが作業中・30分前から')
+  b.press('開始を取り消す'); await vi.waitFor(() => expect(body()).toMatchObject({ assignmentAction: 'stop' }))
+  taskStop.value = false; await nextTick(); expect(b.names()).toEqual([])
+  b.app.unmount()
+  const c = show({ startedAt: new Date().toISOString(), assigneeId: 'y', assigneeName: '佐藤' }, 'top')
+  expect(c.root.textContent).toContain('佐藤が作業中'); c.app.unmount()
+})

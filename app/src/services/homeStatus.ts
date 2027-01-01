@@ -1,8 +1,6 @@
 /**
  * ホームの「本日の状況」に並べる行（User決定 2026-11-12・モック docs/mocks/home-status.html 案2）。
- * 今日のやること・定期（今日の回）・期限切れ・持ち越し・進行中を、同じ形（進み具合の棒）で1列に。
- * - 棒は済んだ割合（サブタスク・チェック表の項目。項目が無ければ 済み=1／まだ=0）
- * - 進行中は「予定ではここまで」の印（plan: 始まり〜締め切りの今日の位置 0..1）
+ * 今日のやること・定期（今日の回）・期限切れ・持ち越し・進行中を、同じ形で1列に。
  * - 札は3つだけ: 遅れ（時刻・締め切りを過ぎた）／本日まで／明日まで（締め切りの前日に限って）
  * - イベント（今日にかかる期間のもの）は、やることと混ぜずに別の欄（events）で返す。数には入れない（User 2026-11-24・11-25）
  *   並びは始まりの順（同じ日なら時刻の順）。maxEvents を超えた分は eventsMore
@@ -21,7 +19,7 @@ export interface HomeTask {
   timeMode?: string | null; dueTime?: string | null; endTime?: string | null; deadline?: string | null
   progress?: string | boolean | null; doneAt?: unknown; steps?: unknown
   assign?: string | null; assigneeName?: string | null
-  note?: unknown; waitNote?: unknown; lastNote?: { body?: unknown } | null; createdAt?: string | null
+  note?: unknown; lastNote?: { body?: unknown } | null; createdAt?: string | null
 }
 /** 今日の定期（checklistsForDay の1件） */
 export interface HomeChecklistDay {
@@ -35,7 +33,7 @@ export type HomeRef =
   | { type: 'list'; clId: string; slot: string | null | undefined; date?: string }
 export interface HomeRow {
   key: string; ref: HomeRef; title: string; kind: string; time: string; words?: string; past?: boolean
-  pct: number; plan: number | null; tag: HomeTag | null
+  tag: HomeTag | null
   who: string; left: string; note: string; right: string
 }
 export interface HomeEvent {
@@ -53,7 +51,7 @@ export interface HomeStatusInput {
   isDone?: (t: HomeTask) => boolean
 }
 export interface HomeStatus {
-  rows: HomeRow[]; more: number; progressCount: number
+  rows: HomeRow[]; more: number
   events: HomeEvent[]; eventsMore: number; eventCount: number
 }
 
@@ -82,10 +80,9 @@ function _dueTag(c: Ctx, d: string | null | undefined): HomeTag | null {
   if (d === c.tomorrow) return { k: 'tmr', label: '明日まで' }
   return null
 }
-const _pct = (done: number, total: number): number => (total ? done / total : 0)
 const _stepsLeft = (s: { done: number, total: number }): string => (s.total ? `サブタスク ${s.done}/${s.total}` : '')
-const _taskBase = (t: HomeTask): Pick<HomeRow, 'key' | 'ref' | 'title' | 'kind' | 'plan' | 'who' | 'note'> =>
-  ({ key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', plan: null, who: _who(t), note: '' })
+const _taskBase = (t: HomeTask): Pick<HomeRow, 'key' | 'ref' | 'title' | 'kind' | 'who' | 'note'> =>
+  ({ key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', who: _who(t), note: '' })
 
 /** 今日のやること（進行中・済んだものは出さない） */
 function _todayRows(c: Ctx, tasks: readonly HomeTask[]): Entry[] {
@@ -95,8 +92,7 @@ function _todayRows(c: Ctx, tasks: readonly HomeTask[]): Entry[] {
     const late = !!lateAt && _min(lateAt) < c.nowMin
     const words = timeWords(t.dueTime, t.endTime, t.timeMode, _hm)
     return [{
-      ..._taskBase(t), time: t.dueTime || '', pct: _pct(s.done, s.total),
-      tag: late ? { k: 'late', label: '遅れ' } : _dueTag(c, t.deadline), left: _stepsLeft(s), words,
+      ..._taskBase(t), time: t.dueTime || '', tag: late ? { k: 'late', label: '遅れ' } : _dueTag(c, t.deadline), left: _stepsLeft(s), words,
       right: t.dueTime ? `本日 ${words}` : t.deadline && t.deadline > c.today ? `${_md(t.deadline)}まで` : '本日',
     }, t.dueTime ? 0 : 1, t.dueTime || '']
   })
@@ -108,7 +104,7 @@ function _overdueRows(c: Ctx, overdue: readonly HomeTask[]): Entry[] {
     const s = _steps(t)
     const from = t.deadline && t.deadline < c.today ? t.deadline : t.date
     return [{
-      ..._taskBase(t), time: '', past: true, pct: _pct(s.done, s.total), tag: { k: 'late', label: `${_diff(c.today, from)}日遅れ` },
+      ..._taskBase(t), time: '', past: true, tag: { k: 'late', label: `${_diff(c.today, from)}日遅れ` },
       left: _stepsLeft(s), right: _md(t.date),
     }, -1, t.date]
   })
@@ -119,7 +115,7 @@ function _carryRows(c: Ctx, carry: readonly HomeTask[]): Entry[] {
   return carry.filter(t => !c.isDone(t)).map((t): Entry => {
     const s = _steps(t)
     return [{
-      ..._taskBase(t), time: '', pct: _pct(s.done, s.total), tag: _dueTag(c, t.deadline),
+      ..._taskBase(t), time: '', tag: _dueTag(c, t.deadline),
       left: _stepsLeft(s), right: t.deadline === c.today ? '本日まで' : `${_md(t.deadline)}まで`,
     }, 2, t.deadline]
   })
@@ -133,7 +129,7 @@ function _listRows(c: Ctx, checklists: readonly HomeChecklistDay[]): Entry[] {
     const simple = !s.total || (s.total === 1 && r.cl.items?.length === 0)
     return [[{
       key: `cl:${r.cl.id}:${s.slot}`, ref: { type: 'list', clId: r.cl.id, slot: s.slot }, title: r.slots.length > 1 ? `${r.cl.name}（${i + 1}回目）` : r.cl.name, kind: '繰り返し', time: s.slot || '',
-      pct: _pct(s.filled, s.total), plan: null, tag: late ? { k: 'late', label: '遅れ' } : null,
+      tag: late ? { k: 'late', label: '遅れ' } : null,
       who: _who(r.cl), left: simple ? '' : `${s.filled}/${s.total}`, note: '',
       right: s.slot ? `本日 ${_hm(s.slot)}` : '本日',
     }, s.slot ? 0 : 1, s.slot || '']]
@@ -144,38 +140,28 @@ function _listRows(c: Ctx, checklists: readonly HomeChecklistDay[]): Entry[] {
 function _carriedRows(c: Ctx, carried: readonly HomeCarried[]): Entry[] {
   return carried.map((s): Entry => [{
     key: `cl:${s.cl.id}:${s.date}:${s.slot}`, ref: { type: 'list', clId: s.cl.id, slot: s.slot, date: s.date }, title: s.cl.name ?? '', kind: '繰り返し', time: '',
-    past: true, pct: _pct(s.filled, s.total), plan: null, tag: { k: 'late', label: `${_diff(c.today, s.date)}日遅れ` },
+    past: true, tag: { k: 'late', label: `${_diff(c.today, s.date)}日遅れ` },
     who: s.cl.assign === 'person' && typeof s.cl.assigneeName === 'string' ? s.cl.assigneeName : '',
     left: Array.isArray(s.cl.items) && s.cl.items.length ? `${s.filled}/${s.total}` : '', note: '', right: `${_md(s.date)}${s.slot ? ` ${_hm(s.slot)}` : ''}の分`,
   }, -1, s.date])
 }
 
-/** 進行中の「予定ではここまで」（始まり〜締め切りの今日の位置 0..1） */
-function _plan(start: string, deadline: string | null | undefined, today: string): number | null {
-  if (!deadline) return null
-  const S = _day(start), E = _day(deadline), T = _day(today)
-  return E > S ? Math.min(1, Math.max(0, (T - S) / (E - S))) : 1
-}
 /** 進行中の期間の言葉 */
 function _span(start: string, deadline: string | null | undefined, today: string): string {
   if (start > today) return `${_md(start)}から`
   if (!deadline) return `${_md(start)}〜 締め切り未定`
   return `${_md(start)}〜${deadline === today ? '本日' : _md(deadline)}`
 }
-const _waiting = (t: HomeTask): boolean => t.progress === 'waiting'
 
-/** 進行中（予定ではここまでの印つき） */
+/** 進行中 */
 function _progressRows(c: Ctx, progress: readonly HomeTask[]): Entry[] {
   return progress.filter(t => !t.doneAt).map((t): Entry => {
     const s = _steps(t)
     const start = t.date || (t.createdAt || '').slice(0, 10) || c.today
     return [{
       key: t.id, ref: { type: 'progress', id: t.id }, title: t.text, kind: '進行中', time: '',
-      pct: _pct(s.done, s.total), plan: _plan(start, t.deadline, c.today), tag: _dueTag(c, t.deadline),
-      who: _who(t),
-      left: [s.total ? `サブタスク ${s.done}/${s.total}` : '', _waiting(t) && !t.waitNote ? '待ち' : ''].filter(Boolean).join(' ・ '),
-      // 待っているもの → 最後の経過（メモは文ではなく印で出す・User 2026-12-15）
-      note: _waiting(t) && t.waitNote ? `待ち: ${_note(t.waitNote)}` : _note(t.lastNote?.body),
+      tag: _dueTag(c, t.deadline), who: _who(t), left: _stepsLeft(s),
+      note: _note(t.lastNote?.body),   // 最後の経過。待っているものは HomeWorking（services/homeWorking）
       right: _span(start, t.deadline, c.today),
     }, 3, t.deadline || '9999']
   })
@@ -216,6 +202,5 @@ export function homeStatus(
   const evs = _eventRows(today, events)
   rows.sort((a, b) => a.sort[0] - b.sort[0] || a.sort[1] - b.sort[1] || String(a.sort[2]).localeCompare(String(b.sort[2])))
   const out = rows.map(({ sort, ...r }) => r)
-  return { rows: out.slice(0, max), more: Math.max(0, out.length - max), progressCount: progress.filter(t => !t.doneAt).length,
-    events: evs.slice(0, maxEvents), eventsMore: Math.max(0, evs.length - maxEvents), eventCount: evs.length }
+  return { rows: out.slice(0, max), more: Math.max(0, out.length - max), events: evs.slice(0, maxEvents), eventsMore: Math.max(0, evs.length - maxEvents), eventCount: evs.length }
 }

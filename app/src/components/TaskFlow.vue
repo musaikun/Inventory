@@ -4,12 +4,16 @@ import { computed } from 'vue'
 import { askText } from '../composables/askConfirm.js'
 import { canManageFlow, flowUsable } from '../composables/taskUndo.js'
 import { isMeId } from '../composables/useDeviceId.js'
-import { isAssignedToMe, type Task } from '../composables/useTasks.js'
+import { isAssignedToMe, taskById, type Task } from '../composables/useTasks.js'
 import { useTaskAction } from '../composables/useTaskAction.js'
 import { isReturned } from '../services/taskFlow.js'
+import { sinceWords } from '../services/homeWorking.js'
+import { noteStarted } from '../composables/startedWork.js'
+import { clearUndoBar, offerUndoBar } from '../composables/undoBar.js'
+import { taskStop } from '../composables/taskFeatures.js'
 
 const props = defineProps<{ task: Task, canEdit?: boolean, part?: 'top' | 'assign' | 'more' }>()   // part: 詳細で、知らせと開始（top）／差し戻し（assign）／終了（more）に分ける
-const emit = defineEmits<{ assign: [] }>()
+const emit = defineEmits<{ assign: [], started: [] }>()
 const { busy, act, toastMsg, toastShow, toastType } = useTaskAction()
 const top = computed(() => !props.part || props.part === 'top')
 const back = computed(() => canReturn.value && (!props.part || props.part === 'assign'))
@@ -26,7 +30,18 @@ const run = (op: string, done: string, ask?: Parameters<typeof askText>[0]) => a
   const reason = await askText({ maxLength: 100, ...ask })
   return reason === null ? null : { reason }
 })
-const start = () => run('start', '作業を開始しました')
+// 始めたら詳細を閉じる。ホームでは今日の一番上の「作業中」へ移る（User 2027-01-01）
+const working = computed(() => top.value && usable.value && !!props.task.startedAt && !props.task.doneAt && !props.task.progress)
+const startedBy = computed(() => `${mine.value ? 'あなた' : props.task.assigneeName || '担当'}が作業中・${sinceWords(props.task.startedAt ?? '', Date.now())}`)
+const canStop = computed(() => working.value && mine.value && taskStop.value)
+const stop = (get: () => Task | null) => { clearUndoBar(); return act(get, 'stop', '開始を取り消しました') }
+async function start() {
+  const { id } = props.task
+  if (!await run('start', '作業を開始しました')) return
+  noteStarted(id)
+  offerUndoBar('作業を開始しました', taskStop.value ? async () => offerUndoBar(await stop(() => taskById(id)) ? '開始を取り消しました' : '取り消せませんでした', null) : null)
+  emit('started')
+}
 const giveBack = () => run('return', props.task.claimed ? '担当を返しました' : '登録した人に差し戻しました', props.task.claimed
   ? { title: '担当を返す', body: '「誰でも」に戻します。理由と、作業の進み具合を残します。', placeholder: '理由・どこまで進んだか', ok: '返す' }
   : { title: '登録した人に差し戻す', body: 'あなたは担当から外れ、担当は未定になります。', placeholder: '差し戻す理由', ok: '差し戻す' })
@@ -48,6 +63,7 @@ const close = () => run('close', '対応不要で終了しました', { title: '
     <p v-if="task.closeReason">{{ task.closeReason }}</p>
   </div>
   <button v-if="top && canStart" type="button" class="tf-start" :disabled="busy" @click="start">作業を開始</button>
+  <div v-if="working" class="tf-now"><span>{{ startedBy }}</span><button v-if="canStop" type="button" :disabled="busy" @click="stop(() => task)">開始を取り消す</button></div>
   <div v-if="back || closable" class="tf acts">
     <button v-if="back" type="button" :disabled="busy" @click="giveBack">{{ task.claimed ? '理由を添えて担当を返す' : '登録した人に差し戻す' }}</button>
     <button v-if="closable" type="button" :disabled="busy" @click="close">対応不要で終了</button>
@@ -59,6 +75,8 @@ const close = () => run('close', '対応不要で終了しました', { title: '
 .note p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note .pri { min-height: 44px; border: 0; border-radius: 10px; padding: 0 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
 .tf-start { min-height: 46px; padding: 0 16px; white-space: nowrap; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.tf-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 46px; padding: 0 14px; border-radius: 12px; background: #dbe6f7; color: var(--icon); font-size: 15px; font-weight: 700; }
+.tf-now button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .acts button { min-height: 44px; padding: 0 12px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: var(--surface, #fff); color: #303130; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
 button:disabled { opacity: .5; }

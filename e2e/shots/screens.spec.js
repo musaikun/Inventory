@@ -110,8 +110,7 @@ const SCREENS = [
   }],
   // ほかの種類を選んだところ（下は開いたまま）
   ['01-home-sections', [], async p => {
-    await pickKind(p,'prog')
-    await expect(p.locator('.ht-box.pg')).toContainText('冷蔵庫の修理')
+    await expect(p.locator('.hw')).toContainText('冷蔵庫の修理')
   }],
   ['01-home-register', [], async p => {
     await openRegistration(p)
@@ -320,7 +319,6 @@ const SCREENS = [
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
     await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_prog',text:'製氷機の修理',date:new Date(Date.now()+9*3600_000).toISOString().slice(0,10),progress:'doing',assign:'anyone',steps:[{id:'s1',text:'業者に電話',done:true},{id:'s2',text:'見積もり',done:false}],updatedAt:new Date().toISOString()}})
     await p.reload()
-    await pickKind(p,'prog')
     await p.locator('.ht-nm',{hasText:'製氷機の修理'}).last().click()
   }],
   ['02-work-deleted', ['work:deleted'], async p => {

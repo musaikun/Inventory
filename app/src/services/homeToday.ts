@@ -13,6 +13,7 @@ export interface TodayRow {
   who: TodayWho
   late: boolean
   done: boolean
+  working?: boolean    // 作業中（一番上の欄に出すので、下の一覧には並べない。数には入れる）
   sub?: string         // 2行目（自分のみ・全員完了だけ。共有の行の中身は HomeTaskCard）
   markable?: boolean   // ○を付けられる（同上）
 }

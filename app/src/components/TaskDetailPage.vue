@@ -80,7 +80,6 @@ const rows = computed(() => {
   out.push(...whenRows(x))
   if (!ev.value) out.push({ k: '担当', v: assignText(x) })
   if (x.progress && !x.doneAt) out.push({ k: '状態', v: `${x.progress === 'waiting' ? '待ち' : '進行中'}${idleDays(x) ? `（最後の動き ${idleDays(x)}日前）` : ''}` })
-  if (x.startedAt && !x.doneAt && !x.progress) out.push({ k: '作業', v: `作業中 ・ ${when(x.startedAt)}から` })
   if (plan.value) out.push({ k: '予定', v: plan.value.text })
   if (x.doneAt) out.push({ k: x.closedAt ? '終了' : x.reopenCount ? '再完了' : '済み', v: `${x.doneBy || ''}${x.doneBy ? ' ・ ' : ''}${when(x.doneAt)}` })
   if (x.visibility === 'admins') out.push({ k: '見せる人', v: '管理者だけ' })
@@ -174,7 +173,7 @@ const addPlan = () => { const x = t.value; if (x) emit('add', { planId: x.id, da
       <p v-if="t.reworkDue">{{ when(t.reworkDue) }}まで</p>
       <p v-if="t.reworkAnswer">対応不要の理由：{{ t.reworkAnswer }}</p>
     </div>
-    <TaskFlow v-if="!ev" :task="t" :can-edit="canEditTask(t)" part="top" @assign="emit('add', { editTaskOf: t })" />
+    <TaskFlow v-if="!ev" :task="t" :can-edit="canEditTask(t)" part="top" @assign="emit('add', { editTaskOf: t })" @started="emit('close')" />
     <label v-if="t.progress === 'waiting' && !t.doneAt" class="wait">待っているもの<input v-model="wait" type="text" maxlength="60" :disabled="!canProgress(t)" placeholder="例：業者の見積もり" @change="updateProgress(t.id, { waitNote: wait })" /></label>
     <PlanTasks v-if="ev" :plan="t" :can-add="can('task.create')" @add="addPlan" @open="id => emit('open', { type: 'task', id })" />
     <TaskSteps v-if="!ev && (steps.length || canProgress(t))" :task="t" />

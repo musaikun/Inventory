@@ -13,5 +13,7 @@ export const routinePlan=ref(false)
 export const ownFiles=ref(false)
 // 業務のリマインド（0070）
 export const reminderOk=ref(false)
+// 作業の開始の取り消し（0.344.0 の Worker から）
+export const taskStop=ref(false)
 // 自分のみ・全員完了の期間（0071）
 export const workPeriods=ref(false)

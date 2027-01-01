@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
  * ホームの下に置く、業務の種類のボタン（UX-001・User 2027-01-01「閉じた帯だけにする」）。
- * 上の段: カレンダー・追加。その下: 6つを1列にした帯。押すか、左右になぞると種類が替わる（useDockGlide）。中身の無い種類は薄くて押せない。
- * 広い画面では、一覧の上に大きいボタン（3×2）で置く
+ * 上の段: カレンダー・追加。その下: 5つを1列にした帯。押すか、左右になぞると種類が替わる（useDockGlide）。中身の無い種類は薄くて押せない。
+ * 広い画面では、一覧の上に大きいボタンを1列で置く
  */
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import LineIcon from './LineIcon.vue'
 import { useDockGlide } from '../composables/useDockGlide.js'
+import { undoDocks } from '../composables/undoBar.js'
 import { DESKTOP_QUERY, useMediaQuery } from '../composables/useMediaQuery.js'
 import type { HomeKind, KindTile } from '../composables/useHomeKinds.js'
 
@@ -17,15 +18,17 @@ const wide = useMediaQuery(DESKTOP_QUERY)
 const { axis, on, click } = useDockGlide({ glide: { bar, to: i => { const t = props.tiles[i]; if (t) emit('pick', t.k) } }, off: () => wide.value })
 
 /** 「元に戻す」を帯のすぐ上に出すための高さ。文字の大きさで変わるので測る */
-const measure = () => emit('shown', wide.value ? 0 : root.value?.offsetHeight ?? 0)
+const own = reactive({ h: 0 })   // 開いた詳細の帯より下の層なので、先頭に入れる
+const measure = () => { own.h = wide.value ? 0 : root.value?.offsetHeight ?? 0; emit('shown', own.h) }
 let seen: ResizeObserver | null = null
 onMounted(() => {
+  undoDocks.unshift(own)
   measure()
   if (typeof ResizeObserver !== 'function' || !root.value) return
   seen = new ResizeObserver(measure)
   seen.observe(root.value)
 })
-onUnmounted(() => seen?.disconnect())
+onUnmounted(() => { seen?.disconnect(); const i = undoDocks.indexOf(own); if (i >= 0) undoDocks.splice(i, 1) })
 </script>
 
 <template>
@@ -56,7 +59,7 @@ button { font: inherit; border: 0; cursor: pointer; }
 .ht-fab.add::before { content: ''; position: absolute; inset: 3px 0; z-index: -1; border-radius: 12px; background: var(--accent); box-shadow: 0 2px 0 #1f3872; transition: box-shadow .1s; }
 .ht-fab.add:active { transform: translateY(2px); } .ht-fab.add:active::before { box-shadow: none; }
 .ht-fab.cal:active { opacity: .6; }
-.dk-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dk-big { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .dk-big button { position: relative; display: grid; grid-template-columns: 1fr auto; align-content: space-between; min-height: 62px; box-sizing: border-box; padding: 6px 10px 6px 11px; border-radius: 14px; background: var(--surface); color: var(--text); text-align: left;
   box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); transition: transform .1s, box-shadow .1s, background-color .2s; }
 .dk-big span { grid-column: 1 / -1; font-size: 14.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; }

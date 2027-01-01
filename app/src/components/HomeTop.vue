@@ -19,6 +19,9 @@ import { edgeTouchStart, edgeTouchEnd } from '../utils/edgeSwipe.js'
 import LineIcon from './LineIcon.vue'
 import HomeTaskCard from './HomeTaskCard.vue'
 import HomeToday from './HomeToday.vue'
+import HomeWorking from './HomeWorking.vue'
+import { startedAhead, workingRows } from '../services/homeWorking.js'
+import { startedId } from '../composables/startedWork.js'
 import HomeRoutines from './HomeRoutines.vue'
 import {homeUpcoming} from '../services/homeUpcoming.js'
 import { whoOf, type TodayRow } from '../services/homeToday.js'
@@ -35,7 +38,7 @@ import { useHomeKinds, type HomeKind, type KindCount } from '../composables/useH
 import { homeRoutines } from '../composables/homeRoutines.js'
 import { ref,  computed, watch, onMounted, onUnmounted } from 'vue'
 import AppWordmark from './AppWordmark.vue'
-import { isAssignedToMe, tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, progressTasks, newTasks, somedayTasks as _someday } from '../composables/useTasks.js'
+import { isAssignedToMe, tasksOn, eventsOn, overdueTasks, carriedTasks, isMarkedByMe, dueProgress, newTasks, somedayTasks as _someday } from '../composables/useTasks.js'
 import { checklistsForDay, carriedRoutines } from '../composables/useChecklists.js'
 import { repeatKind } from '../services/checklistSchedule.js'
 import { homeStatus, type HomeRow, type HomeEvent, type HomeRef } from '../services/homeStatus.js'
@@ -137,14 +140,14 @@ onUnmounted(() => clearInterval(_nowTimer))
 
 // ── 背景はスクロールや画面の切り替えでは動かさない（操作とは関係なく、ゆっくり動くだけ・User 2026-11-28）
 const bodyEl = ref<HTMLElement | null>(null)
-// 種類は 期限超過／今日（要確認・本日の予定も）／繰り返し／進行中／これから／いつか。下のボタン（HomeDock）で1つ選び、その中身だけを出す（User 2026-12-31）
+// 種類は 期限超過／今日（要確認・作業中・本日の予定も）／繰り返し／これから／いつか。下のボタン（HomeDock）で1つ選び、その中身だけを出す（User 2026-12-31）
 // 定期の表の名前・項目は外から来た値（無ければ空として渡す）
 // 1回だけのチェック表だけ。繰り返すものは「繰り返し」の欄（HomeRoutines）に出す（User 2026-12-24）
 const _lists = computed(() => checklistsForDay(today).filter(d => repeatKind(d.cl) === 'none').map(d => ({ ...d, cl: { ...d.cl, name: d.cl.name ?? '', items: Array.isArray(d.cl.items) ? d.cl.items : undefined } })))
 const all = computed(() => homeStatus({
   today, now: nowHm.value,
-  tasks: todays.value, overdue: late.value, carry: carriedTasks(today),
-  checklists: _lists.value, carried: carriedRoutines(today), progress: progressTasks.value, events: eventsOn(today),
+  tasks: [...todays.value, ...startedAhead(aliveTasks.value, today)], overdue: late.value, carry: carriedTasks(today),
+  checklists: _lists.value, carried: carriedRoutines(today), progress: dueProgress(today), events: eventsOn(today),
   isDone,
 }, 9999, 9999))
 const _isAutoRow = (r: HomeRow) => r.ref?.type === 'task' && isAutoTask({ id: r.ref.id })
@@ -172,7 +175,7 @@ const status = computed(() => {
   const app = a.rows.filter(_isAutoRow)
   const rest = a.rows.filter(x => !_isAutoRow(x))
   const rows = rest.filter(x => x.kind !== '進行中' && !x.past)
-  return { ...a, rows, app, prog: rest.filter(x => x.kind === '進行中'), past: rest.filter(x => x.past) }
+  return { ...a, rows, app, long: rest.filter(x => x.kind === '進行中'), past: rest.filter(x => x.past) }
 })
 // 今日のタスク（分け方と並べ方は HomeToday・services/homeToday）。済んだものも数に入れる
 const split = computed(() => staffNames.value.length > 1)   // 人が分かるまでと、一人の店では分けない
@@ -180,9 +183,16 @@ const _whoOf = (t: Task) => whoOf(t, { mine: isAssignedToMe(t), done: isDone(t),
 const _listWho = (r: HomeRow) => { const cl: unknown = _lists.value.find(d => 'clId' in r.ref && d.cl.id === r.ref.clId)?.cl; return isRecord(cl) && cl.assign === 'person' && !isAssignedToMe(cl) ? 'others' : 'me' }
 const isDone = (t: { id: string, assign?: string | null, doneAt?: unknown }) => (t.assign === 'all' ? isMarkedByMe(t) || !!t.doneAt : !!t.doneAt)
 const todayRows = computed((): TodayRow[] => [...[
-  ...status.value.rows.map((r): TodayRow => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return { key: r.key, id: t?.id ?? r.key, src: 'shared', title: r.title, time: r.time, who: t ? _whoOf(t) : _listWho(r), late: r.tag?.k === 'late', done: false } }),
+  ...status.value.rows.map((r): TodayRow => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return { key: r.key, id: t?.id ?? r.key, src: 'shared', title: r.title, time: r.time, who: t ? _whoOf(t) : _listWho(r), late: r.tag?.k === 'late', done: false, working: !!t?.startedAt } }),
   ...todays.value.filter(t => !t.progress && isDone(t) && !t.closedAt && !isAutoTask(t)).map((t): TodayRow => ({ key: t.id, id: t.id, src: 'shared', title: t.text, time: t.dueTime || '', who: _whoOf(t), late: false, done: true })),
 ].filter(r => !alertIds.value.has(r.id)), ...own.once.value])
+// 作業中: 始めた業務（先の日の分も）と、何日も続く業務。期限超過は元の場所に残す（User 2027-01-01）
+const working = computed(() => workingRows([...status.value.rows, ...status.value.long].filter(r => 'id' in r.ref && !alertIds.value.has(r.ref.id)), { today, now: nowHm.value ? Date.now() : 0, taskOf: id => tasksById.value.get(id), who: displayWho }))
+watch(startedId, async id => {
+  if (!working.value.some(x => x.r.key === id)) return
+  await pick('today')
+  homeList.value?.scrollTo?.({ top: 0 })
+})
 const rowOf = computed(() => new Map(status.value.rows.map(r => [r.key, r])))
 const routines = computed(() => homeRoutines(_nowDay.value, nowHm.value))
 // 「新」: 他の人が足して、この端末でまだ開いていないもの（開くと消える・User 2026-12-06）
@@ -195,8 +205,8 @@ const counts = (): Record<HomeKind, KindCount> => {
   const s = status.value, n = (x: number, late = false) => ({ left: x, total: x, late })
   const day = todayRows.value, runs = [...routines.value.map(r => ({ done: r.s.complete || r.s.skipped, late: r.late })), ...own.repeat.value]
   return {
-    past: n(s.past.length, true), prog: n(s.prog.length, s.prog.some(r => r.tag?.k === 'late')), future: n(upcoming.value.length), someday: n(somedayTasks.value.length),
-    today: { left: day.filter(r => !r.done).length, total: day.length, extra: s.events.length, alert: handoffs.value.length, late: day.some(r => r.late && !r.done) },
+    past: n(s.past.length, true), future: n(upcoming.value.length), someday: n(somedayTasks.value.length),
+    today: { left: day.filter(r => !r.done).length, total: day.length, extra: s.events.length + working.value.length, alert: handoffs.value.length, late: day.some(r => r.late && !r.done) || working.value.some(x => x.tone === 'late') },
     routine: { left: runs.filter(r => !r.done).length, total: runs.length, late: runs.some(r => r.late) },
   }
 }
@@ -204,14 +214,14 @@ const { picked, tiles, views, pick } = useHomeKinds({ counts, load: loadState, l
 const dockNow = ref(0)   // 下の帯の高さ（「元に戻す」を出す位置）
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
-// 行の2行目: サブタスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
-const rowSub = (r: HomeRow) => [r.tag && r.time ? r.words || hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
+// 行の2行目: サブタスクなど（担当は HomeRowSub、作業中は services/homeWorking）。今日の日付は右に出すので省く。イベントは期間・備考
+const rowSub = (r: HomeRow) => [r.tag && r.time ? r.words || hmLabel(r.time) : '', r.left, !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
 const evSub = (e: HomeEvent) => [e.time ? hmLabel(e.time) + (e.endTime ? `〜${hmLabel(e.endTime)}` : '') : '終日', e.ends && !e.right.startsWith('本日') ? '本日まで' : '', e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // ○ でその場で済み・元に戻す（定期は開いて付ける。進行中はサブタスクが残っていれば確かめる）→ useQuickCheck
 const { quickable, quickCheck, undoOf, undoCheck, clearUndo, checkOther, doneKeys } = useQuickCheck(r => emit('openItem', r))
 const own = useHomeOwn({ personal, groups, today: _nowDay, split: () => split.value, check: checkOther })
 const openRow = (r: TodayRow) => (r.src === 'shared' ? openId(r.id) : own.open(r))
-const startedSub = (r: HomeRow) => ('id' in r.ref && tasksById.value.get(r.ref.id)?.startedAt ? '作業中' : '')
+const startedSub = (r: HomeRow) => ('id' in r.ref && tasksById.value.get(r.ref.id)?.startedAt ? '作業中' : '')   // 期限超過の行だけ
 // 業務の1行（HomeTaskCard）に渡すもの
 const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: [startedSub(r), rowSub(r)].filter(Boolean).join(' ・ '), task: 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined })
 const openMenu = (id: string) => emit('openItem', { type: 'menu', id })
@@ -368,8 +378,9 @@ function openApp(r: HomeRow) {
           :busy="!!(personal?.busy || groups?.busy)" :error="personal?.saveError || groups?.saveError || ''" :load="loadState" :v="views.today" @retry="reload" @next="pick"
           @open="openRow" @check="own.check"
         >
-          <template v-if="status.events.length || handoffs.length" #top>
+          <template v-if="status.events.length || handoffs.length || working.length" #top>
             <HomeAlerts ref="alertBox" :rows="handoffs" @open="r => emit('openItem', r)" />
+            <HomeWorking v-if="working.length" :rows="working" :card="card" @check="quickCheck" @open="r => emit('openItem', r.ref)" @menu="openMenu" />
             <h3 v-if="status.events.length" class="ht-dayh">本日の予定</h3>
             <button v-for="e in status.events" :key="e.key" type="button" :class="['ht-card', { fresh: isNew(e) }]" :data-key="e.key" :aria-label="`${isNew(e) ? '新しい予定 ' : ''}${e.title}を開く`" @click="emit('openItem', e.ref)">
               <span class="ht-nm">
@@ -386,11 +397,6 @@ function openApp(r: HomeRow) {
 
         <HomePanel k="past" class="past" title="期限超過" :v="views.past" @next="pick">
           <HomeTaskCard v-for="r in status.past" :key="r.key" v-bind="card(r)" :right="r.tag?.label" tone="late" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" @menu="openMenu" />
-        </HomePanel>
-
-        <!-- 進行中（何日かかけて進める業務）。○で済み（サブタスクが残っていれば確かめる・User 2026-12-07） -->
-        <HomePanel k="prog" class="pg" title="進行中" :v="views.prog" @next="pick">
-          <HomeTaskCard v-for="r in status.prog" :key="r.key" v-bind="card(r)" bar :right="r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '')" :tone="r.tag?.k || 'prog'" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" @menu="openMenu" />
         </HomePanel>
 
         <HomeRoutines :rows="routines" :own="own.repeat.value" :own-busy="!!(personal?.busy || groups?.busy)" :v="views.routine" @next="pick" @own-check="own.check" @own-open="own.open" @tick="clearUndo" @open="r => emit('openItem', r)" />

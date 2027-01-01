@@ -1,5 +1,5 @@
 /**
- * ホームに出す業務の種類（UX-001・User 2026-12-31「下の帯」）。6つのうち1つを選び、その中身だけを一覧に出す。
+ * ホームに出す業務の種類（UX-001・User 2026-12-31「下の帯」）。5つのうち1つを選び、その中身だけを一覧に出す。
  * 選んでいる種類と、中身の先頭へ送る動きを持つ。見た目は HomeDock・HomePanel
  */
 import { computed, nextTick, ref, type Ref } from 'vue'
@@ -9,12 +9,11 @@ export const KINDS = [
   { k: 'past', title: '期限超過', icon: 'hourglass' },
   { k: 'today', title: '今日', icon: 'sun' },
   { k: 'routine', title: '繰り返し', icon: 'repeat' },
-  { k: 'prog', title: '進行中', icon: 'timer' },
   { k: 'future', title: 'これから', icon: 'date' },
   { k: 'someday', title: 'いつか', icon: 'inbox' },
 ] as const
 export type HomeKind = typeof KINDS[number]['k']
-/** left: 残り。total: 済んだものも入れた数。extra: 数えないが中身はあるもの（本日の予定）。late: 遅れがある。alert: 要確認の数（残りには足さない） */
+/** left: 残り。total: 済んだものも入れた数。extra: 数えないが中身はあるもの（本日の予定・何日も続く作業中）。late: 遅れがある。alert: 要確認の数（残りには足さない） */
 export interface KindCount { left: number, total: number, extra?: number, late?: boolean, alert?: number }
 /** 下のボタン1つ。text は広い画面の大きいボタン、short は帯の件数 */
 export interface KindTile { k: HomeKind, title: string, icon: string, text: string, short: string, none: boolean, late: boolean, alert: boolean, on: boolean }
@@ -48,7 +47,7 @@ export function useHomeKinds(o: { counts: () => Record<HomeKind, KindCount>, loa
   const tiles = computed(() => KINDS.map(m => kindTile(m, o.counts()[m.k], o.load.value)))
   const views = computed((): Record<HomeKind, KindView> => {
     const c = o.counts(), v = (k: HomeKind) => kindView(k, picked.value, c, o.load.value)
-    return { past: v('past'), today: v('today'), routine: v('routine'), prog: v('prog'), future: v('future'), someday: v('someday') }
+    return { past: v('past'), today: v('today'), routine: v('routine'), future: v('future'), someday: v('someday') }
   })
 
   const order = (k: HomeKind) => KINDS.findIndex(x => x.k === k)

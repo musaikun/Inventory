@@ -63,7 +63,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 function say(m: string) { msg.value = m; clearTimeout(timer); timer = setTimeout(() => { msg.value = '' }, 3500) }
 onUnmounted(() => clearTimeout(timer))
 onMounted(() => { void pullTemplates() })
-const WHERE: Record<string, string> = { today: '今日のタスク', plan: 'これから', progress: '進行中', someday: 'いつか', repeat: '繰り返し' }
+const WHERE: Record<string, string> = { today: '今日のタスク', plan: 'これから', progress: '作業中', someday: 'いつか', repeat: '繰り返し' }
 function added(x: Added) { const at = WHERE[x.kind]; say(x.edited ? `「${x.name}」を保存しました` : `「${x.name}」を${at ? `「${at}」に` : ''}登録しました`) }
 
 defineExpose({
