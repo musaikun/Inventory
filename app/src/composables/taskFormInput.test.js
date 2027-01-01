@@ -30,7 +30,7 @@ describe('taskFormInput', () => {
 
   it('預けた中身: 項目は id と文のあるものだけ。曜日は数だけ', () => {
     expect(asDraft('x')).toBeNull()
-    expect(asDraft({ name: 'a', kind: 'progress', adminsOnly: 'yes', weekdays: [1, '2'], monthDays: ['3', 4], items: [{ id: 'x', text: '冷蔵' }, { text: '冷凍' }], itemsName: '棚卸' }))
-      .toMatchObject({ name: 'a', kind: 'progress', adminsOnly: false, weekdays: [1], monthDays: ['3'], items: [{ id: 'x', text: '冷蔵' }], itemsName: '棚卸' })
+    expect(asDraft({ name: 'a', kind: 'progress', adminsOnly: 'yes', weekdays: [1, '2'], monthDays: ['3', 4], items: [{ id: 'x', text: '冷蔵' }, { text: '冷凍' }] }))
+      .toMatchObject({ name: 'a', kind: 'progress', adminsOnly: false, weekdays: [1], monthDays: ['3'], items: [{ id: 'x', text: '冷蔵' }] })
   })
 })

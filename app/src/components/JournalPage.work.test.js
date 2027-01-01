@@ -1,4 +1,4 @@
-// カレンダーの日から、業務の詳細・編集・コピーまでの通し（子タスク・いつか→始める・過去の予定・何日も続く予定）
+// カレンダーの日から、業務の詳細・編集・コピーまでの通し（サブタスク・いつか→始める・過去の予定・何日も続く予定）
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 // 確認・お知らせはアプリの中のシート。答えは従来どおり confirm / alert の stub で決める（test-stubs/askConfirmBridge.js）
 vi.mock('../composables/askConfirm.js', async (orig) => (await import('../test-stubs/askConfirmBridge.js')).bridge(await orig()))
@@ -22,8 +22,8 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; docum
 
 const plus = n => { const d = new Date(); d.setDate(d.getDate() + n); return d }
 
-describe('子タスク・いつか→始める', () => {
-  it('いつかのやることを開くと子タスクを足せ、「始める」で今日から進行中になる', async () => {
+describe('サブタスク・いつか→始める', () => {
+  it('いつかのやることを開くとサブタスクを足せ、「始める」で今日から進行中になる', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     T.addTask('', '換気扇の掃除')
@@ -33,10 +33,10 @@ describe('子タスク・いつか→始める', () => {
     const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('換気扇の掃除'))
     await click(ad.querySelector('.dt-ct') || ad)
     const sh = document.body.querySelector('.wp')
-    expect(sh.querySelector('input[aria-label="子タスク"]'), '1つも無いうちは入れる欄を出さない').toBeNull()
-    await click(sh.querySelector('[aria-label="子タスクを追加"]'))
-    await type(sh.querySelector('input[aria-label="子タスク"]'), '業者に聞く')
-    await click(sh.querySelector('[aria-label="子タスクを足す"]'))
+    expect(sh.querySelector('input[aria-label="サブタスク"]'), '1つも無いうちは入れる欄を出さない').toBeNull()
+    await click(sh.querySelector('[aria-label="サブタスクを追加"]'))
+    await type(sh.querySelector('input[aria-label="サブタスク"]'), '業者に聞く')
+    await click(sh.querySelector('[aria-label="サブタスクを足す"]'))
     expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps.map(x => x.text)).toEqual(['業者に聞く'])
     await click(btn('業者に聞く', sh))
     expect(T.aliveTasks.value.find(x => x.text === '換気扇の掃除').steps[0].done).toBe(true)
@@ -71,8 +71,8 @@ describe('別の日にコピー・お気に入りに入れる（日誌のやる�
 })
 
 
-describe('子タスク（User決定 2026-11-11）', () => {
-  it('子タスクは消せる。「チェック表から」のボタンは無い', async () => {
+describe('サブタスク（User決定 2026-11-11）', () => {
+  it('サブタスクは消せる。「チェック表から」のボタンは無い', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     T.addTask(localDateKey(), '換気扇の掃除', null, null, { steps: [{ text: '業者に聞く' }, { text: '見積もり' }] })

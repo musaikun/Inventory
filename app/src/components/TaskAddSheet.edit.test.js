@@ -107,7 +107,7 @@ describe('繰り返しを直す', () => {
     expect(again).not.toHaveBeenCalled(); expect(err()).toContain('1日だけの変更では')
   })
   it('1回きりのチェック表は「繰り返しにする」で、毎日から始まる', async () => {
-    const save = await open({ repeat: 'none', startDate: key(0), carryFrom: null }); expect(title()).toBe('チェック表の業務を編集')
+    const save = await open({ repeat: 'none', startDate: key(0), carryFrom: null }); expect(title()).toBe('タスクを編集')
     app.unmount(); host.remove(); await mount({ editOf: { ...cl, repeat: 'none', startDate: key(0) }, startKind: 'repeat' })
     expect([title(), chosen('いつ'), sheet().querySelector('.rs')]).toEqual(['繰り返しを編集', ['毎日'], null]); await click(go()); await tick()
     expect(save.mock.calls[0][0]).toMatchObject({ id: 'c1', repeat: 'daily' })

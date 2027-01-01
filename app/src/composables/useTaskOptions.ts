@@ -1,8 +1,9 @@
-// 登録・編集の「必要なら」のボタンと、登録できない理由。種類と、付けたチェック表で決まる。画面は TaskAddSheet.vue
+// 登録・編集の「必要なら」のボタンと、登録できない理由。種類と、サブタスクの有無で決まる。画面は TaskAddSheet.vue
 import { computed } from 'vue'
 import { timeWords } from '../../../shared/taskTime.js'
 import { extendedTasks, ownFiles, routineEnd, routineOptions, taskOptions, workPeriods } from './taskFeatures.js'
 import { staffNames, isAdmin } from './useAuth.js'
+import { STEPS_MAX } from '../services/taskFields.js'
 import type { DockTile } from './workDock.js'
 import type { TaskForm } from './taskFormState'
 
@@ -57,7 +58,7 @@ export function useTaskOptions({ f, today, editing, locked, oneDay, endable, gro
     return { k: p, label, icon, sub: words, on: !!words }
   }))
 
-  /** チェック表を付けた日のタスクには残せないもの。黙って捨てず、外すまで登録させない */
+  /** サブタスクのある1日だけのタスクには残せないもの。黙って捨てず、外すまで登録させない */
   const lost = computed(() => (!f.listDay.value || editing ? [] : [
     f.note.value.trim() && 'メモ', f.notifyDone.value && '完了の通知', f.adminsOnly.value && '管理者だけ', f.files.value.length && !ownFiles.value && '添付',
     f.time.value && ((taskOptions.value && f.timeMode.value === 'from') || f.endTime.value) && '「から」と終わりの時刻',
@@ -72,14 +73,15 @@ export function useTaskOptions({ f, today, editing, locked, oneDay, endable, gro
     if (k.value === 'group') return f.ids.value.length < 2 ? '2人以上選んでください' : f.ids.value.length > 100 ? '選べるのは100人までです' : ''
     if (!hasWho.value) return ''
     if (!f.who.value) return '担当する人を選んでください'
-    return f.who.value === 'none' && !single.value ? 'チェック表を付けた業務の担当は、「誰でも」か人を選んでください' : ''
+    return f.who.value === 'none' && !single.value ? 'サブタスクのある業務の担当は、「誰でも」か人を選んでください' : ''
   }
   /** 登録できない理由（無ければ ''） */
   const why = computed(() => {
     if (f.repeat.value === 'weekly' && !f.weekdays.value.length) return '曜日を選んでください'
     if (f.repeat.value === 'monthly' && !f.monthDays.value.length) return '日を選んでください'
     if (badEnd.value) return `終わりの時刻は${f.time.value}より後にしてください`
-    return _whoWhy() || (lost.value.length ? `チェック表を付けた日のタスクには、${lost.value.join('・')}を残せません` : '')
+    if (single.value && !editing && f.items.value.length > STEPS_MAX) return `この業務のサブタスクは${STEPS_MAX}個までです`
+    return _whoWhy() || (lost.value.length ? `サブタスクを付けると、${lost.value.join('・')}は残せません` : '')
   })
   return { team, single, meaning, more, tiles, lost, dropLost, hasWho, why }
 }

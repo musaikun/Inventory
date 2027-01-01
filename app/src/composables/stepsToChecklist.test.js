@@ -1,4 +1,4 @@
-// 手で入れた手順をチェック表として残す（User 2026-11-19）
+// 手で入れたサブタスクをチェック表として残す（User 2026-11-19）
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 
@@ -15,10 +15,10 @@ beforeEach(async () => {
 const steps = texts => texts.map((text, i) => ({ id: `s${i}`, text, done: i === 0 }))
 
 describe('stepsToChecklist', () => {
-  it('名前を訊き（初めは業務の名前）、手順をチェック表に入れる。✓の有無は持ち込まない', async () => {
+  it('名前を訊き（初めは業務の名前）、サブタスクをチェック表に入れる。✓の有無は持ち込まない', async () => {
     const p = M.saveStepsAsChecklist(steps(['業者に電話', '見積もり', '修理の立ち会い']), '製氷機の修理')
     expect(A.confirmState.value.value).toBe('製氷機の修理')
-    expect(A.confirmState.value.ok).toBe('チェック表に入れる')
+    expect(A.confirmState.value.ok).toBe('登録する')
     A.answerConfirm(true)
     expect(await p).toBe('製氷機の修理')
     const t = T.checklistTemplates.value.find(x => x.name === '製氷機の修理')
@@ -43,7 +43,7 @@ describe('stepsToChecklist', () => {
     expect(T.checklistTemplates.value).toHaveLength(0)
   })
 
-  it('同じ項目（同じ順）のチェック表から付けた手順には「残す」を出さない。手で足したら出す', async () => {
+  it('同じ項目（同じ順）のチェック表から付けたサブタスクには「残す」を出さない。手で足したら出す', async () => {
     await T.saveChecklistTemplate(null, '閉店', [{ text: '火の元' }, { text: '施錠' }])
     const s = ref(steps(['火の元', '施錠']))
     const show = M.useStepsToChecklist(s)
@@ -53,6 +53,6 @@ describe('stepsToChecklist', () => {
     expect(show.value).toBe(true)
     s.value = []
     await nextTick()
-    expect(show.value).toBe(false)                         // 手順が無ければ出さない
+    expect(show.value).toBe(false)                         // サブタスクが無ければ出さない
   })
 })

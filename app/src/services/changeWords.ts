@@ -26,7 +26,7 @@ const CONFIG_VALUES = new Set(['units', 'prices', 'categories', 'codes', 'lotSiz
 const FIELD: Record<string, string> = {
   ...CONFIG,
   text: '文面', date: '日付', dueTime: '時刻', endTime: '終わり', timeMode: '時刻の意味', notifyDone: '完了通知', category: '種類', visibility: '見える人', progress: '進み',
-  waitNote: '待ち', deadline: '期限', note: 'メモ', assign: '担当', assigneeName: '担当の人', steps: '手順', mark: 'チェック', doneAt: '済み',
+  waitNote: '待ち', deadline: '期限', note: 'メモ', assign: '担当', assigneeName: '担当の人', steps: 'サブタスク', mark: 'チェック', doneAt: '済み',
   name: '名前', hidden: '非表示',
   items: '項目', repeat: '繰り返し', repeatDays: '曜日・日', startDate: '始める日', dueTimes: '時刻', paused: '一時停止', breaks: 'お休み', carryFrom: '持ち越し', endDate: '終了日', allowSkip: 'スキップの許可', onClosed: '休業日にも出す', closed: '休業日',
   status: '状態', role: '役割', groups: 'できること', created: '足した品目', removed: '消した品目',

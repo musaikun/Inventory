@@ -30,7 +30,7 @@ export interface OwnLike { text: string; day: string; repeat: Frequency; end?: s
 export interface FormDraft {
   kind?: Kind; name?: string; note?: string; day?: string; time?: string; endTime?: string; deadline?: string
   repeat?: string; weekdays?: number[]; monthDays?: string[]; times?: string[]; who?: string; adminsOnly?: boolean
-  items?: FormItem[]; itemsName?: string
+  items?: FormItem[]
   timeMode?: string; notifyDone?: boolean; carryOver?: boolean
 }
 export interface FormProps {
@@ -44,10 +44,10 @@ export interface TaskForm {
   times: Ref<string[]>; deadline: Ref<string>   // 終わる日（進行中は「いつまで」）。day と合わせて業務の期間になる
   repeat: Ref<string>; weekdays: Ref<number[]>; monthDays: Ref<string[]>
   who: Ref<string>; ids: Ref<string[]>          // 担当（'anyone'・'none'・'all'・'p:<id>'・''＝人を選んでいる途中）と、複数人の対象者
-  items: Ref<FormItem[]>; itemsName: Ref<string>; keepItems: Ref<boolean>   // チェック表の項目・選んだ表の名前・ほかの業務でも使えるように残す
+  items: Ref<FormItem[]>   // サブタスク
   adminsOnly: Ref<boolean>; timeMode: Ref<string>; notifyDone: Ref<boolean>; files: Ref<File[]>   // 時刻の意味（'by'・'from'・''＝決めていない）
   carryOver: Ref<boolean>; onlyDate: Ref<string>; fromDate: Ref<string>   // 持ち越す・1日だけ直す日・変え始める日（どちらも''＝これから全部）
-  /** その日の1回きりのチェック表になる（日付のあるタスクにチェック表を付けた。期間のあるものは、手順のあるタスクのまま） */
+  /** その日の1回きりのチェック表になる（日付のあるタスクにサブタスクを付けた。期間のあるものは、サブタスクのあるタスクのまま） */
   listDay: ComputedRef<boolean>
 }
 
@@ -60,14 +60,14 @@ function _newForm(props: FormProps, today: string): TaskForm {
   return {
     kind, name: ref(''), note: ref(''), day, time: ref(''), endTime: ref(''), times: ref<string[]>([]), deadline,
     repeat: ref(kind.value === 'repeat' ? 'daily' : 'none'), weekdays: ref<number[]>([]), monthDays: ref<string[]>([]),
-    who: ref('anyone'), ids: ref<string[]>([]), items, itemsName: ref(''), keepItems: ref(false),
+    who: ref('anyone'), ids: ref<string[]>([]), items,
     adminsOnly: ref(false), timeMode: ref('by'), notifyDone: ref(false), files: shallowRef<File[]>([]),
     carryOver: ref(!!props.editOf?.carryFrom), onlyDate: ref(''), fromDate: ref(''),
     listDay: computed(() => kind.value === 'task' && !!day.value && (!!props.editOf || (items.value.length > 0 && !deadline.value))),
   }
 }
 
-/** 種類を変える。業務名・メモ・チェック表はそのまま持つ（その種類に無い欄は出さず、登録もしない） */
+/** 種類を変える。業務名・メモ・サブタスクはそのまま持つ（その種類に無い欄は出さず、登録もしない） */
 export function setKind(f: TaskForm, kind: Kind, today: string, someday = false): void {
   f.kind.value = kind
   if (someday) f.deadline.value = ''
@@ -89,7 +89,7 @@ function _fromTemplate(f: TaskForm, t: TemplateLike, people: readonly Person[]):
   const d = t.data ?? {}
   f.name.value = t.name
   f.note.value = d.note ?? ''
-  if (d.items?.length) setItems(f, d.items, t.name)
+  if (d.items?.length) f.items.value = copyItems(d.items)
   if (d.repeat && d.repeat !== 'none') {
     f.kind.value = 'repeat'; f.repeat.value = d.repeat
     _repeatDays(f, d.repeat, d.repeatDays)
@@ -154,7 +154,7 @@ function _fromDraft(f: TaskForm, d: FormDraft, known: (v: string) => boolean): v
   if (d.who && (['all', 'anyone', 'none'].includes(d.who) || known(d.who))) f.who.value = d.who
   f.adminsOnly.value = !!d.adminsOnly
   f.timeMode.value = d.timeMode ?? f.timeMode.value; f.notifyDone.value = !!d.notifyDone; f.carryOver.value = !!d.carryOver
-  f.items.value = (d.items ?? []).map(x => ({ ...x })); f.itemsName.value = d.itemsName ?? ''
+  f.items.value = (d.items ?? []).map(x => ({ ...x }))
 }
 
 /** 中身を作り、props の値を入れる。snap は「入力中か」を見るための、開いたときの中身（下書きを入れる前） */
@@ -163,7 +163,7 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
   // 人のいる店では、登録する本人を初めの担当にする
   const me = people.value.some(p => !p.owner) ? people.value.find(p => isMe(p.id)) : undefined
   if (me) f.who.value = `p:${me.id}`
-  if (props.checklist) { setItems(f, props.checklist.data?.items, props.checklist.name); f.name.value = props.checklist.name }
+  if (props.checklist) { f.items.value = copyItems(props.checklist.data?.items); f.name.value = props.checklist.name }
   if (props.template) _fromTemplate(f, props.template, people.value)
   if (props.editOf) _fromEditOf(f, props.editOf, today)
   if (props.editEvent) _fromEditEvent(f, props.editEvent, today)
@@ -174,10 +174,8 @@ export function createTaskForm(props: FormProps, people: ComputedRef<Person[]>, 
   return { f, snap }
 }
 
-export function setItems(f: TaskForm, src: TextItem[] | null | undefined, label: string): void {
-  f.items.value = (src ?? []).map(x => ({ id: newItemId(), text: x.text }))
-  f.itemsName.value = f.items.value.length ? label : ''
-}
+/** チェック表・お気に入りの項目を、サブタスクとして写す */
+export const copyItems = (src: readonly TextItem[] | null | undefined): FormItem[] => (src ?? []).map(x => ({ id: newItemId(), text: x.text }))
 
 /**
  * 業務の担当を、フォームの値（'all' 全員・'anyone' 誰でも・'none' 未定・'p:<id>'）にする。
@@ -192,12 +190,12 @@ export function whoOfTask(t: { assign?: string | null, assigneeId?: string | nul
 export function draftOf(f: TaskForm): FormDraft {
   return { kind: f.kind.value, name: f.name.value, note: f.note.value, day: f.day.value, time: f.time.value, endTime: f.endTime.value, deadline: f.deadline.value,
     repeat: f.repeat.value, weekdays: [...f.weekdays.value], monthDays: [...f.monthDays.value], times: [...f.times.value], who: f.who.value, adminsOnly: f.adminsOnly.value,
-    items: f.items.value.map(x => ({ ...x })), itemsName: f.itemsName.value, timeMode: f.timeMode.value, notifyDone: f.notifyDone.value, carryOver: f.carryOver.value }
+    items: f.items.value.map(x => ({ ...x })), timeMode: f.timeMode.value, notifyDone: f.notifyDone.value, carryOver: f.carryOver.value }
 }
 /** 閉じる前の確認に使う中身。種類を変えただけ・既定の時刻の意味だけでは「入力中」にしない */
 export function formKey(f: TaskForm): string {
   return JSON.stringify({ ...draftOf(f), kind: '', ids: f.ids.value, name: f.name.value.trim(), note: f.note.value.trim(), timeMode: f.time.value && f.timeMode.value,
-    items: f.items.value.map(x => x.text), keep: f.keepItems.value, files: f.files.value.length, only: f.onlyDate.value, from: f.fromDate.value })
+    items: f.items.value.map(x => x.text), files: f.files.value.length, only: f.onlyDate.value, from: f.fromDate.value })
 }
 /** 明日などの日付 */
 export const dayPlus = (day: string, n: number): string => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return localDateKey(d) }

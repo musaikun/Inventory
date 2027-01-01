@@ -38,12 +38,14 @@ export function assignFields(a: unknown): AssignFields {
 
 export interface TaskStep { id: string, text: string, done: boolean }
 export const newStepId = (): string => 's_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
-/** 小さな手順: 文面を整えて100文字まで、空は落とし、20個まで */
+/** サブタスクの数（Worker の taskStore.ts と同じ） */
+export const STEPS_MAX = 20
+/** サブタスク: 文面を整えて100文字まで、空は落とし、20個まで */
 export function cleanSteps(a: unknown): TaskStep[] {
   return (Array.isArray(a) ? a : []).map((x: unknown) => {
     const r = isRecord(x) ? x : {}
     return { id: r.id ? String(r.id) : newStepId(), text: String(r.text ?? '').trim().slice(0, 100), done: !!r.done }
-  }).filter(x => x.text).slice(0, 20)
+  }).filter(x => x.text).slice(0, STEPS_MAX)
 }
 
 /** 最後に動いた日からの日数（経過・状態の変更・作った日のうち新しいもの） */
@@ -65,7 +67,7 @@ const _str = (v: unknown, list: readonly string[]): string | null => (typeof v =
 /** 終わりの時刻（始まりより後のときだけ） */
 const _endOf = (start: string | null, endTime: unknown): string | null => { const last = timeOrNull(endTime); return start && last && last > start ? last : null }
 
-/** 渡されたときだけ持つ項目（時刻の意味・完了の通知・予定の ID・進行中・子タスク・期限・備考） */
+/** 渡されたときだけ持つ項目（時刻の意味・完了の通知・予定の ID・進行中・サブタスク・期限・備考） */
 function _optional(opts: BuildOpts, start: string | null, end: string | null): Record<string, unknown> {
   const { progress = null, deadline = null, note = null, steps = null, timeMode, notifyDone, planId } = opts
   const prog = _str(progress, PROGRESS)
@@ -76,7 +78,7 @@ function _optional(opts: BuildOpts, start: string | null, end: string | null): R
     ...(notifyDone !== undefined ? { notifyDone: notifyDone === true } : {}),
     ...(typeof planId === 'string' && planId ? { planId } : {}),
     ...(prog ? { progress: prog, waitNote: null, steps: [], lastNote: null } : {}),
-    // 子タスク（チェック表から・2026-11-07）。進行中でなくても持てる
+    // サブタスク（チェック表から・2026-11-07）。進行中でなくても持てる
     ...(Array.isArray(steps) && steps.length ? { steps: cleanSteps(steps) } : {}),
     // 期限（進行中の本当の期限・期限つきのやること）
     ...(typeof deadline === 'string' && DATE_RE.test(deadline) ? { deadline } : {}),

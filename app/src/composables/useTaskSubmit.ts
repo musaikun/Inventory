@@ -4,7 +4,6 @@ import { frequency } from '../../../shared/monthRules.js'
 import { askConfirm } from './askConfirm.js'
 import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, canEditTask, taskArrived, type Task } from './useTasks.js'
 import { saveChecklist, saveChecklistOnce, saveChecklistFrom, CL_NAME_MAX } from './useChecklists.js'
-import { saveChecklistTemplate } from './useTemplates.js'
 import { taskOptions, routineOptions, routineEnd, workPeriods } from './taskFeatures.js'
 import { uploadTaskFiles, type FileOwner } from './taskUploads.js'
 import { isAdmin } from './useAuth.js'
@@ -46,7 +45,7 @@ function _taskSubmitSetup(o: Options) {
   const endOf = () => (f.time.value && f.endTime.value > f.time.value ? f.endTime.value : null)
   /** 時刻の意味・完了の通知（対応する Worker のときだけ送る） */
   const options = () => ({ ...(taskOptions.value ? { timeMode: f.timeMode.value || null, notifyDone: f.notifyDone.value } : {}), ...(o.planId ? { planId: o.planId } : {}) })
-  return { o, f, err, busy, saved, canSubmit, rule0, end0: f.deadline.value, endOf, options, kept: '' }
+  return { o, f, err, busy, saved, canSubmit, rule0, end0: f.deadline.value, endOf, options }
 }
 type TaskSubmitAx = ReturnType<typeof _taskSubmitSetup>
 
@@ -90,7 +89,6 @@ async function submit(ax: TaskSubmitAx): Promise<void> {
   ax.err.value = ''
   ax.busy.value = true
   try {
-    await _keepList(ax, text)
     const done = await _submitKind(ax, text)
     if (!done) return
     ax.o.added({ kind: placeOf(ax), name: text, edited: done.edited })
@@ -106,14 +104,6 @@ async function submit(ax: TaskSubmitAx): Promise<void> {
 function placeOf(ax: TaskSubmitAx): string {
   const { kind, day } = ax.f
   return kind.value !== 'task' ? kind.value : !day.value ? 'someday' : day.value === ax.o.today ? 'today' : 'plan'
-}
-
-/** その場で書いた項目を、ほかの業務でも使えるチェック表として残す（登録し直しても二重に作らない） */
-async function _keepList(ax: TaskSubmitAx, text: string): Promise<void> {
-  const { keepItems, items, itemsName, kind } = ax.f
-  if (!keepItems.value || !items.value.length || itemsName.value || !['task', 'repeat', 'progress'].includes(kind.value) || ax.kept === text) return
-  await saveChecklistTemplate(null, text, items.value)
-  ax.kept = text
 }
 
 /** 種類ごとに保存する。null は、登録できたが添付が残った・同じ業務があってやめた（閉じない） */

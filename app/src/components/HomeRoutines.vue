@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * ホームの「繰り返し」（UX-001）。毎日・毎週・毎月のうち今日の回だけを並べ、見出しは 済み / 全部。自分のみ・全員完了の繰り返しも後ろに並べる（User 2027-01-01）。
- * 左は「・」、○は右の同じ列。子タスクは一段下げて初めから開き、「1 / 3」で閉じる。名前はどれも詳細（User 2026-12-28）。
- * 子タスクのある親には○を置かない（1つ押せば全部済むように見えるため・User 2026-12-28）。済んだ名前には横線を引き、全部済んだものは下の「完了済み」へ畳む。
+ * 左は「・」、○は右の同じ列。サブタスクは一段下げて初めから開き、「1 / 3」で閉じる。名前はどれも詳細（User 2026-12-28）。
+ * サブタスクのある親には○を置かない（1つ押せば全部済むように見えるため・User 2026-12-28）。済んだ名前には横線を引き、全部済んだものは下の「完了済み」へ畳む。
  * 全部の実施記録は、下の1か所から業務管理の「繰り返しの実施」へ（1つずつの記録は詳細の「記録を見る」）
  */
 import LineIcon from './LineIcon.vue'
@@ -72,7 +72,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
               <button v-for="it in r.s.items" :key="it.id" type="button" :class="['ht-ck', { yes: mark(r.s, it.id) }]" :aria-pressed="!!mark(r.s, it.id)" :aria-label="`${r.name}を済みにする`" @click="tick(r.s, it)"><LineIcon name="check" size="12" stroke="3.2" /></button>
             </template>
             <template v-else>
-              <button type="button" class="kids" :aria-expanded="isOpen(r)" :aria-label="`${r.name}の子タスク ${r.s.filled} / ${r.s.total}`" @click="toggle(r)">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}<LineIcon :name="isOpen(r) ? 'up' : 'down'" size="16" /></button>
+              <button type="button" class="kids" :aria-expanded="isOpen(r)" :aria-label="`${r.name}のサブタスク ${r.s.filled} / ${r.s.total}`" @click="toggle(r)">{{ r.s.skipped ? 'スキップ' : `${r.s.filled} / ${r.s.total}` }}<LineIcon :name="isOpen(r) ? 'up' : 'down'" size="16" /></button>
             </template>
           </div>
           <template v-if="!r.simple">

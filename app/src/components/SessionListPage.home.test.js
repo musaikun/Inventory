@@ -119,8 +119,8 @@ describe('ホームの骨組み', () => {
     expect(host.querySelector('.ht-box.td').textContent).toContain('一度だけ')
     expect(host.querySelector('.ht-box.td').textContent).not.toContain('開店チェック')
     expect(head()).toBe('0 / 2 済み')
-    expect(box.querySelectorAll('.it').length, '子タスクは初めから開いておく').toBe(2)
-    expect(box.querySelectorAll('.left button.ht-ck').length, '子タスクのある親には○を置かない（元栓の1つだけ）').toBe(1)
+    expect(box.querySelectorAll('.it').length, 'サブタスクは初めから開いておく').toBe(2)
+    expect(box.querySelectorAll('.left button.ht-ck').length, 'サブタスクのある親には○を置かない（元栓の1つだけ）').toBe(1)
     await click(box.querySelector('.kids'))
     expect(box.querySelector('.kids').getAttribute('aria-expanded')).toBe('false')
     await click(box.querySelector('.kids'))
@@ -570,7 +570,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(shown()).toEqual(['today'])
     expect(today.querySelector(`.ht-card[data-key="${a.id}"] .ht-nm`).textContent).toContain('野菜の検品')
   })
-  it('進行中も ○ で済みにできる。子タスクが残っていれば確かめる（User 2026-12-07）', async () => {
+  it('進行中も ○ で済みにできる。サブタスクが残っていれば確かめる（User 2026-12-07）', async () => {
     const T = await import('../composables/useTasks.js')
     const C = await import('../composables/askConfirm.js')
     const { localDateKey } = await import('../utils/localDate.js')
@@ -579,7 +579,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     const ck = () => host.querySelector(`.ht-box.pg .ht-card[data-key="${p.id}"] .ht-ck`)
     expect(ck().getAttribute('aria-label')).toBe('製氷機の修理を済みにする')
     await click(ck())
-    expect(C.confirmState.value?.title).toBe('子タスクが終わっていません')
+    expect(C.confirmState.value?.title).toBe('サブタスクが終わっていません')
     C.answerConfirm(false); await tick()
     expect(T.taskById(p.id).doneAt).toBeFalsy()
     await click(ck())

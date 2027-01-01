@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 子タスク（やることの中の項目・User決定 2026-11-07・キャンバス「業務の追加」③）。
+ * サブタスク（やることの中の項目・User決定 2026-11-07・キャンバス「業務の追加」③）。
  * ✓ を付ける・足す・消す。直せるのは、そのやることを直せる人か済みにできる人
  * 「チェック表から」まとめて足すボタンはやめた（User決定 2026-11-11）
  */
@@ -31,7 +31,7 @@ function remove(s: Step) { if (can.value) _save(steps.value.filter(x => x.id !==
 
 <template>
   <div class="tst">
-    <div class="tst-h"><b>子タスク</b><span v-if="steps.length">{{ done }} / {{ steps.length }}</span><button v-else-if="can && !adding" type="button" aria-label="子タスクを追加" @click="begin"><LineIcon name="plus" /> 追加</button></div>
+    <div class="tst-h"><b>サブタスク</b><span v-if="steps.length">{{ done }} / {{ steps.length }}</span><button v-else-if="can && !adding" type="button" aria-label="サブタスクを追加" @click="begin"><LineIcon name="plus" /> 追加</button></div>
     <div v-for="s in steps" :key="s.id" class="tst-r">
       <button type="button" :class="['tst-s', { ok: s.done }]" :disabled="!can" :aria-pressed="s.done" @click="toggle(s)">
         <i aria-hidden="true"><LineIcon v-if="s.done" name="check" /></i><span>{{ s.text }}</span>
@@ -39,8 +39,8 @@ function remove(s: Step) { if (can.value) _save(steps.value.filter(x => x.id !==
       <button v-if="can" type="button" class="tst-x" :aria-label="`${s.text}を消す`" @click="remove(s)"><LineIcon name="close" /></button>
     </div>
     <form v-if="can && (steps.length || adding)" class="tst-add" @submit.prevent="add">
-      <input ref="input" v-model="draft" type="text" maxlength="100" aria-label="子タスク" placeholder="子タスク" />
-      <button type="submit" :disabled="!draft.trim()" aria-label="子タスクを足す"><LineIcon name="plus" /></button>
+      <input ref="input" v-model="draft" type="text" maxlength="100" aria-label="サブタスク" placeholder="サブタスク" />
+      <button type="submit" :disabled="!draft.trim()" aria-label="サブタスクを足す"><LineIcon name="plus" /></button>
     </form>
   </div>
 </template>

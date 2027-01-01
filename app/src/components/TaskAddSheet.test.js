@@ -91,13 +91,13 @@ describe('種類ごとに、要る欄だけを出す', () => {
     await mount({ startKind: 'progress' })
     expect((await dayCell('いつまで', key(0))).disabled).toBe(true)
     await pickDay('いつまで', key(4))
-    await click(sheet().querySelector('[data-row=list]')); await addItem('業者に連絡'); await type(sheet().querySelector('[aria-label="項目を書く"]'), '見積もり')
+    await click(sheet().querySelector('[data-row=list]')); await addItem('業者に連絡'); await type(sheet().querySelector('[aria-label="サブタスクを書く"]'), '見積もり')
     await type(nameIn(), '換気扇'); await click(go())
     const t = await made('換気扇')
     expect(t).toMatchObject({ progress: 'doing', deadline: key(4) })
     expect(t.steps.map(x => x.text), '書きかけの項目も入る').toEqual(['業者に連絡', '見積もり'])
   })
-  it('予定: 過ぎた日も選べ、始まり・終わり・終わる日を持てる。担当とチェック表は無い', async () => {
+  it('予定: 過ぎた日も選べ、始まり・終わり・終わる日を持てる。担当とサブタスクは無い', async () => {
     await staff(TEAM)
     await mount({ startKind: 'event', date: key(-3) })
     expect([title(), group('担当'), sheet().querySelector('[data-row=list]')]).toEqual(['予定を追加', null, null])
@@ -110,7 +110,7 @@ describe('種類ごとに、要る欄だけを出す', () => {
     await click(go())
     expect(await made('改装')).toMatchObject({ category: 'event', date: key(0), deadline: key(2), dueTime: '10:00', endTime: '12:00' })
   })
-  it('期間: タスクは終わる日を持て、チェック表を付けても手順のあるタスクのまま。始まりを後ろへずらすか未定にすると外れる', async () => {
+  it('期間: タスクは終わる日を持て、サブタスクを付けてもタスクのまま。始まりを後ろへずらすか未定にすると外れる', async () => {
     await mount()
     await type(nameIn(), '床の張り替え'); await click(tile('終わる日'))
     expect((await dayCell('終わる日', key(0))).disabled).toBe(true)
@@ -178,7 +178,7 @@ describe('担当・見せる人', () => {
     await check(notify); await check(admins)
     expect(value('その他')).toBe('通知・管理者だけ')
     await click(sheet().querySelector('[data-row=list]')); await addItem('資料')
-    expect([why(), go().disabled]).toEqual(['チェック表を付けた日のタスクには、完了の通知・管理者だけを残せません外す', true])
+    expect([why(), go().disabled]).toEqual(['サブタスクを付けると、完了の通知・管理者だけは残せません外す', true])
     await click(btn('外す', sheet().querySelector('.wf-why')))
     expect(go().disabled).toBe(false)
     await click(sheet().querySelector('[aria-label="資料を消す"]'))
@@ -208,34 +208,42 @@ describe('時刻', () => {
   })
 })
 
-describe('チェック表', () => {
+describe('サブタスク', () => {
   const T = { id: 'tp1', kind: 'checklist', name: '閉店', data: { items: [{ id: 'a', text: '火の元' }, { id: 'b', text: '施錠' }] }, sort: 1 }
-  const open = () => click(sheet().querySelector('[data-row=list]'))
-  const head = () => sheet().querySelector('[data-row=list] span').textContent
-  it('作ってある表から付け、この業務の中だけで直せる。その日の1回きりのチェック表になる', async () => {
-    await seed([T]); await mount()
-    expect(head()).toBe('付ける')
-    await open(); await click(btn('閉店', sheet()))
-    expect([head(), itemTexts()]).toEqual(['閉店 2項目', ['火の元', '施錠']])
+  const open = () => click(sheet().querySelector('[data-row=list]')), word = t => btn(t, sheet().querySelector('.wi-m'))
+  const said = () => sheet().querySelector('[data-row=list] [role=status]')
+  it('押すとすぐ書ける。チェック表から足しても書いた分は残り、取り消せる。この業務の中だけで直せる', async () => {
+    await seed([T]); await mount(); await open()
+    expect(document.activeElement).toBe(sheet().querySelector('[aria-label="サブタスクを書く"]'))
+    await addItem('看板'); await click(word('チェック表から入れる')); await click(btn('閉店', sheet()))
+    expect([said().textContent, itemTexts()]).toEqual(['「閉店」から2個入れました取り消す', ['看板', '火の元', '施錠']])
+    await click(btn('取り消す', said())); expect(itemTexts()).toEqual(['看板'])
+    await click(word('チェック表から入れる')); await click(btn('閉店', sheet())); await click(sheet().querySelector('[aria-label="看板を消す"]'))
     sheet().querySelector('.ie-h').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); await tick()
     await set(sheet().querySelectorAll('.ie-r input')[1], 'ガスの元栓'); await set(sheet().querySelectorAll('.ie-r input')[0], '  ')
-    expect([head(), itemTexts()]).toEqual(['1項目', ['ガスの元栓']])
+    expect(itemTexts()).toEqual(['ガスの元栓'])
     await type(nameIn(), '閉店作業'); await click(go())
     expect(await savedList()).toMatchObject({ name: '閉店作業', repeat: 'none', startDate: key(0), items: [{ text: 'ガスの元栓' }] })
   })
-  it('もう一度押すと外れる。書いた項目は、ほかの業務でも使えるように残せる', async () => {
-    await seed([T]); await mount(); await open()
-    const t = () => btn('閉店', sheet().querySelector('.wf-pn')); await click(t()); await click(t()); expect(head()).toBe('付ける')
-    await addItem('看板'); await check(sheet().querySelector('.wf-tg input'))
-    await type(nameIn(), '開店準備'); await click(go()); await settle()
+  it('書いたサブタスクは、名前を付けてチェック表として登録できる。同じ中身の表があれば出さない', async () => {
+    await seed([T]); await mount(); await open(); await type(nameIn(), '開店準備'); await addItem('看板')
+    const ask = vi.fn((_, initial) => initial); vi.stubGlobal('prompt', ask)
+    await click(word('チェック表として登録')); await settle(); vi.unstubAllGlobals()
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('チェック表の名前'), '開店準備')
     const { saveTemplateToD1 } = await import('../composables/useStore.js')
     expect(saveTemplateToD1).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'checklist', name: '開店準備', data: { items: [expect.objectContaining({ text: '看板' })] } }))
+    expect([said().textContent, word('チェック表として登録')]).toEqual(['チェック表「開店準備」に登録しました', undefined])
+  })
+  it('進行中などのサブタスクは20個まで。黙って捨てずに止める', async () => {
+    await seed([{ ...T, data: { items: Array.from({ length: 21 }, (_, i) => ({ id: `i${i}`, text: `項目${i}` })) } }])
+    await mount({ startKind: 'progress' }); await type(nameIn(), '大掃除'); await open(); await click(word('チェック表から入れる')); await click(btn('閉店', sheet()))
+    expect([why(), go().disabled]).toEqual(['この業務のサブタスクは20個までです', true])
   })
   it('お気に入り・チェック表から開くと、中身が入っている', async () => {
     await mount({ template: { id: 'tp', kind: 'routine', name: 'ゴミ出し', data: { repeat: 'weekly', repeatDays: '1,4', dueTimes: ['22:00'] } } })
     expect([title(), nameIn().value, chosen('曜日'), value('時刻')]).toEqual(['繰り返しを追加', 'ゴミ出し', ['月', '木'], '22:00'])
     leave(); await mount({ checklist: { name: '開店', data: { items: [{ text: '看板' }] } } })
-    expect([nameIn().value, head()]).toEqual(['開店', '開店 1項目'])
+    expect([nameIn().value, itemTexts()]).toEqual(['開店', ['看板']])
   })
 })
 

@@ -7,6 +7,7 @@ import { useListDragReorder } from '../composables/useListDragReorder.js'
 
 interface Item { id: string, text: string }
 const items = defineModel<Item[]>({ required: true })
+const { word = '項目' } = defineProps<{ word?: string }>()   // 欄に出す呼び名（業務の登録では「サブタスク」）
 const draft = ref(''), root = ref<HTMLElement | null>(null)
 function add() {
   const text = draft.value.trim().slice(0, CL_ITEM_MAX)
@@ -37,19 +38,19 @@ defineExpose({ add, draft })
     <ol v-if="items.length" ref="root" @pointerdown="down" @pointermove="drag.onMove" @pointerup="drag.onUp" @pointercancel="drag.onUp" @lostpointercapture="drag.onUp" @touchmove="drag.onTouchMove">
       <li v-for="(it, i) in items" :key="it.id" :data-id="it.id" class="ie-r">
         <button v-if="items.length > 1" type="button" class="ie-h" :aria-label="`${it.text} を運ぶ。現在 ${i + 1} 番目。上下矢印キーで移動`" @keydown="drag.onKeydown($event, it.id)"><LineIcon name="grip" size="18" /></button>
-        <input :value="it.text" type="text" :maxlength="CL_ITEM_MAX" :aria-label="`項目${i + 1}`" @change="fix(it, $event)" @keydown.enter.prevent="blur" />
+        <input :value="it.text" type="text" :maxlength="CL_ITEM_MAX" :aria-label="`${word}${i + 1}`" @change="fix(it, $event)" @keydown.enter.prevent="blur" />
         <button type="button" :aria-label="`${it.text}を消す`" @click="drop(it.id)"><LineIcon name="close" size="17" /></button>
       </li>
     </ol>
     <div v-if="items.length < CL_ITEMS_MAX" class="ie-a">
-      <input v-model="draft" type="text" :maxlength="CL_ITEM_MAX" aria-label="項目を書く" placeholder="項目を書く" autocomplete="off" enterkeyhint="done" @keydown.enter="e => { if (!e.isComposing) { e.preventDefault(); add() } }" />
+      <input v-model="draft" type="text" :maxlength="CL_ITEM_MAX" :aria-label="`${word}を書く`" :placeholder="`${word}を書く`" autocomplete="off" enterkeyhint="done" @keydown.enter="e => { if (!e.isComposing) { e.preventDefault(); add() } }" />
       <button type="button" :disabled="!draft.trim()" @click="add">足す</button>
     </div>
   </div>
 </template>
 
 <style scoped>
-.ie { display: grid; gap: 10px; min-width: 0; }
+.ie { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 ol { list-style: none; margin: 0; padding: 0; }
 li { display: flex; align-items: center; min-height: 46px; border-bottom: 1px solid #bccdd4; }
 li.holding { box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: 10px; }

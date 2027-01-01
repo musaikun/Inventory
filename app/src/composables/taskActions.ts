@@ -26,10 +26,10 @@ export function moveDay(t: Task, day: string): string {
   offerUndoBar(`${dayWords(localDateKey(), day)}にしました`, () => editTask(t.id, { date, dueTime, endTime, timeMode }))
   return ''
 }
-/** 進行中を済みにする。子タスクが残っていれば確かめる（User 2026-12-07） */
+/** 進行中を済みにする。サブタスクが残っていれば確かめる（User 2026-12-07） */
 export async function finishWork(t: Task): Promise<boolean> {
   const left = (t.steps ?? []).filter(s => !s.done).length
-  if (left && !await askConfirm({ title: '子タスクが終わっていません', body: `子タスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return false
+  if (left && !await askConfirm({ title: 'サブタスクが終わっていません', body: `サブタスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return false
   if (!finishProgress(t.id)) return false
   offerUndoBar('済みにしました', () => reopenProgress(t.id))
   return true

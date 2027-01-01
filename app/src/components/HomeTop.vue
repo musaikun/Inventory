@@ -204,10 +204,10 @@ const { picked, tiles, views, pick } = useHomeKinds({ counts, load: loadState, l
 const dockNow = ref(0)   // 下の帯の高さ（「元に戻す」を出す位置）
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
-// 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
+// 行の2行目: サブタスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
 const rowSub = (r: HomeRow) => [r.tag && r.time ? r.words || hmLabel(r.time) : '', r.left, r.kind !== '進行中' && !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
 const evSub = (e: HomeEvent) => [e.time ? hmLabel(e.time) + (e.endTime ? `〜${hmLabel(e.endTime)}` : '') : '終日', e.ends && !e.right.startsWith('本日') ? '本日まで' : '', e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
-// ○ でその場で済み・元に戻す（定期は開いて付ける。進行中は子タスクが残っていれば確かめる）→ useQuickCheck
+// ○ でその場で済み・元に戻す（定期は開いて付ける。進行中はサブタスクが残っていれば確かめる）→ useQuickCheck
 const { quickable, quickCheck, undoOf, undoCheck, clearUndo, checkOther, doneKeys } = useQuickCheck(r => emit('openItem', r))
 const own = useHomeOwn({ personal, groups, today: _nowDay, split: () => split.value, check: checkOther })
 const openRow = (r: TodayRow) => (r.src === 'shared' ? openId(r.id) : own.open(r))
@@ -388,7 +388,7 @@ function openApp(r: HomeRow) {
           <HomeTaskCard v-for="r in status.past" :key="r.key" v-bind="card(r)" :right="r.tag?.label" tone="late" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" @menu="openMenu" />
         </HomePanel>
 
-        <!-- 進行中（何日かかけて進める業務）。○で済み（子タスクが残っていれば確かめる・User 2026-12-07） -->
+        <!-- 進行中（何日かかけて進める業務）。○で済み（サブタスクが残っていれば確かめる・User 2026-12-07） -->
         <HomePanel k="prog" class="pg" title="進行中" :v="views.prog" @next="pick">
           <HomeTaskCard v-for="r in status.prog" :key="r.key" v-bind="card(r)" bar :right="r.tag ? r.tag.label : r.right.replace(' 締め切り未定', '')" :tone="r.tag?.k || 'prog'" @check="quickCheck(r)" @open="emit('openItem', r.ref)" @attention="locateHandoff" @menu="openMenu" />
         </HomePanel>

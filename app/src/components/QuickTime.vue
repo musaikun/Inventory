@@ -8,7 +8,7 @@ import { computed, ref, watch } from 'vue'
 import type { TaskForm } from '../composables/taskFormState.js'
 import { CL_TIMES_MAX } from '../composables/useChecklists.js'
 
-const props = defineProps<{ form: TaskForm, meaning: boolean, single?: boolean }>()   // single: 終わりの時刻を持てない（その日のチェック表）
+const props = defineProps<{ form: TaskForm, meaning: boolean, single?: boolean }>()   // single: 終わりの時刻を持てない（サブタスクのある1日だけのタスク）
 const { time, endTime, times, timeMode, kind } = props.form
 const many = computed(() => kind.value === 'repeat')
 const ranged = computed(() => !props.single && !!time.value && (!props.meaning || timeMode.value !== 'by'))

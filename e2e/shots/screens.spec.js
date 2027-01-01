@@ -207,11 +207,11 @@ const SCREENS = [
     await expect(p.locator('.wp dl')).toContainText('23:55までに')
   }],
   ['01-home-add', [], async (p) => p.getByRole('button', { name: '業務を追加', exact: true }).click()],
-  // チェック表を付けた繰り返し・チェック表だけの追加・進行中・人のいる店の担当
+  // サブタスクを付けた繰り返し・チェック表だけの追加・進行中・人のいる店の担当
   ['01-home-add-list', [], async p => {
     await openRegistration(p,'開店準備','repeat')
     await p.locator('.wf [data-row=list]').click()
-    for(const t of ['照明をつける','レジを開ける']){ await p.getByLabel('項目を書く').fill(t); await p.getByRole('button',{name:'足す',exact:true}).click() }
+    for(const t of ['照明をつける','レジを開ける']){ await p.getByLabel('サブタスクを書く').fill(t); await p.getByRole('button',{name:'足す',exact:true}).click() }
     await p.getByRole('button',{name:'毎週',exact:true}).click()
   }],
   ['01-home-add-sheet', [], async p => {

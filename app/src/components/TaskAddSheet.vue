@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 業務の登録と編集。何を登録するかは先に選び（WorkKinds）、ここではその種類に要る欄だけを出す（UX-001・User 2027-01-01）。
- * - いつも出す欄: 名前・チェック表（タスク・繰り返し・進行中）・日付か繰り返しか期限・担当
+ * - いつも出す欄: 名前・サブタスク（タスク・繰り返し・進行中）・日付か繰り返しか期限・担当
  * - それ以外は「必要なら」のボタン（詳細の帯と同じ形）を押すと、その下に開く
  * - 編集も同じ画面。種類は変えない（繰り返しにする・始める は詳細の帯から）
  * 中身は taskFormState.ts、出すボタンと登録できない理由は useTaskOptions.ts、保存は useTaskSubmit.ts
@@ -57,7 +57,7 @@ const { kind, name, note, day, deadline, repeat, weekdays, monthDays, who, ids, 
 let clean = snap
 
 const info = computed(() => kindInfo(kind.value))
-const heading = computed(() => `${editOf && kind.value === 'task' ? 'チェック表の業務' : info.value.label}を${editing ? '編集' : '追加'}`)
+const heading = computed(() => `${info.value.label}を${editing ? '編集' : '追加'}`)
 const md = (d: string) => (d === today ? '今日' : d === tomorrow ? '明日' : `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`)
 const near = [{ label: '今日', day: today }, { label: '明日', day: tomorrow }]
 const { ruleText, setRepeat, toggleWeekday, repeatDays, repeatLabel } = useTaskRepeat(f, today)

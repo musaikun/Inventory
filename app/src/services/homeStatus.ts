@@ -1,7 +1,7 @@
 /**
  * ホームの「本日の状況」に並べる行（User決定 2026-11-12・モック docs/mocks/home-status.html 案2）。
  * 今日のやること・定期（今日の回）・期限切れ・持ち越し・進行中を、同じ形（進み具合の棒）で1列に。
- * - 棒は済んだ割合（子タスク・チェック表の項目。項目が無ければ 済み=1／まだ=0）
+ * - 棒は済んだ割合（サブタスク・チェック表の項目。項目が無ければ 済み=1／まだ=0）
  * - 進行中は「予定ではここまで」の印（plan: 始まり〜締め切りの今日の位置 0..1）
  * - 札は3つだけ: 遅れ（時刻・締め切りを過ぎた）／本日まで／明日まで（締め切りの前日に限って）
  * - イベント（今日にかかる期間のもの）は、やることと混ぜずに別の欄（events）で返す。数には入れない（User 2026-11-24・11-25）
@@ -83,7 +83,7 @@ function _dueTag(c: Ctx, d: string | null | undefined): HomeTag | null {
   return null
 }
 const _pct = (done: number, total: number): number => (total ? done / total : 0)
-const _stepsLeft = (s: { done: number, total: number }): string => (s.total ? `子タスク ${s.done}/${s.total}` : '')
+const _stepsLeft = (s: { done: number, total: number }): string => (s.total ? `サブタスク ${s.done}/${s.total}` : '')
 const _taskBase = (t: HomeTask): Pick<HomeRow, 'key' | 'ref' | 'title' | 'kind' | 'plan' | 'who' | 'note'> =>
   ({ key: t.id, ref: { type: 'task', id: t.id }, title: t.text, kind: '', plan: null, who: _who(t), note: '' })
 
@@ -173,7 +173,7 @@ function _progressRows(c: Ctx, progress: readonly HomeTask[]): Entry[] {
       key: t.id, ref: { type: 'progress', id: t.id }, title: t.text, kind: '進行中', time: '',
       pct: _pct(s.done, s.total), plan: _plan(start, t.deadline, c.today), tag: _dueTag(c, t.deadline),
       who: _who(t),
-      left: [s.total ? `手順 ${s.done}/${s.total}` : '', _waiting(t) && !t.waitNote ? '待ち' : ''].filter(Boolean).join(' ・ '),
+      left: [s.total ? `サブタスク ${s.done}/${s.total}` : '', _waiting(t) && !t.waitNote ? '待ち' : ''].filter(Boolean).join(' ・ '),
       // 待っているもの → 最後の経過（メモは文ではなく印で出す・User 2026-12-15）
       note: _waiting(t) && t.waitNote ? `待ち: ${_note(t.waitNote)}` : _note(t.lastNote?.body),
       right: _span(start, t.deadline, c.today),

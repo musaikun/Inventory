@@ -84,7 +84,7 @@ describe('業務の詳細の帯', () => {
     await click(top().querySelector('.wd-grip'))
     expect(up()).toBe(true)
   })
-  it('済みにすると同じボタンで戻せる。進行中は子タスクが残っていれば確かめる', async () => {
+  it('済みにすると同じボタンで戻せる。進行中はサブタスクが残っていれば確かめる', async () => {
     await mount()
     const T = await import('../composables/useTasks.js'), A = await import('../composables/askConfirm.js')
     const a = T.addTask(today, 'ゴミ出し')
@@ -96,7 +96,7 @@ describe('業務の詳細の帯', () => {
     T.updateProgress(p.id, { steps: [{ id: 's', text: '電話', done: false }] })
     await open({ type: 'task', id: p.id })
     await click(tile('done'))
-    expect(A.confirmState.value.title).toBe('子タスクが終わっていません')
+    expect(A.confirmState.value.title).toBe('サブタスクが終わっていません')
     expect(T.taskById(p.id).doneAt).toBeFalsy()
     A.answerConfirm(true); await tick()
     expect(T.taskById(p.id).doneAt).toBeTruthy()

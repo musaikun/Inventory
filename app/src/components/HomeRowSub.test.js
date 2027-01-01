@@ -12,8 +12,8 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null })
 
 describe('ホームの業務の2行目', () => {
   it('時刻・担当・そのほかを、いつも同じ順に出す。遅れだけ赤', async () => {
-    await mount({ time: '2日遅れ', tone: 'late', who: '佐藤', sub: '子タスク 1/2' })
-    expect([...host.querySelectorAll('.hrs > span')].map(x => x.textContent)).toEqual(['2日遅れ', '佐藤', '子タスク 1/2'])
+    await mount({ time: '2日遅れ', tone: 'late', who: '佐藤', sub: 'サブタスク 1/2' })
+    expect([...host.querySelectorAll('.hrs > span')].map(x => x.textContent)).toEqual(['2日遅れ', '佐藤', 'サブタスク 1/2'])
     expect(host.querySelector('.hrs-time').classList.contains('late')).toBe(true)
     expect(host.querySelector('svg')).toBeNull()
   })

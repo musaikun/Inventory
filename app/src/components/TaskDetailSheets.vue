@@ -37,7 +37,7 @@ const unfav = (t: TaskTemplate) => run(() => removeTemplate(t.id), 'お気に入
 const repeat = (c: RepeatChoice) => run(() => makeRepeat(props.task, c, id => emit('go', { type: 'routine', id })), '', '繰り返しにできませんでした。通信を確認してください')
 function useSheet(x: TaskTemplate) {
   const ok = updateProgress(props.task.id, { steps: (x.data?.items ?? []).map(i => ({ id: newStepId(), text: i.text, done: false })) })
-  emit('say', ok ? `「${x.name}」を付けました` : 'チェック表を付けられませんでした')
+  emit('say', ok ? `「${x.name}」のサブタスクを入れました` : 'サブタスクを入れられませんでした')
   emit('close')
 }
 const { busy: sending, act, toastMsg, toastShow, toastType } = useTaskAction()

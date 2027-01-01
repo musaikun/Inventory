@@ -62,6 +62,6 @@ export function asDraft(v: unknown): FormDraft | null {
     kind: asKind(v.kind), name: str(v.name), note: str(v.note), day: str(v.day), time: str(v.time), endTime: str(v.endTime), deadline: str(v.deadline),
     repeat: str(v.repeat), weekdays: Array.isArray(v.weekdays) ? v.weekdays.filter((x): x is number => typeof x === 'number') : undefined,
     monthDays: strs(v.monthDays), times: strs(v.times), who: str(v.who), adminsOnly: v.adminsOnly === true,
-    carryOver: v.carryOver === true, timeMode: str(v.timeMode), notifyDone: v.notifyDone === true, items: formItems(v.items), itemsName: str(v.itemsName),
+    carryOver: v.carryOver === true, timeMode: str(v.timeMode), notifyDone: v.notifyDone === true, items: formItems(v.items),
   }
 }

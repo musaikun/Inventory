@@ -1,6 +1,6 @@
 // ホームの本日の状況で、○ を押してその場で済みにする・直後に元に戻す（HomeTop から分けた）。
 // ○ でその場で済みにできるのは、ふつうのやること（自分が付けられるもの）と進行中だけ。定期は開いて付ける。
-// 進行中も ○ で済みにできる（子タスク＝手順が残っていれば確かめる・User 2026-12-07）
+// 進行中も ○ で済みにできる（サブタスク＝手順が残っていれば確かめる・User 2026-12-07）
 import { ref, onUnmounted } from 'vue'
 import { isMarkedByMe, aliveTasks, toggleTask, canToggleTask, canProgress, finishProgress, reopenProgress } from './useTasks.js'
 import { askConfirm } from './askConfirm.js'
@@ -52,7 +52,7 @@ export function useQuickCheck(openItem: (ref: QuickRow['ref']) => void) {
     if (prog) {
       const steps: unknown = t.steps ?? []
       const left = Array.isArray(steps) ? steps.filter(x => !(isRecord(x) && x.done)).length : 0
-      if (left && !await askConfirm({ title: '子タスクが終わっていません', body: `「${t.text}」の子タスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return
+      if (left && !await askConfirm({ title: 'サブタスクが終わっていません', body: `「${t.text}」のサブタスクが ${left}件 残っています。このまま済みにしますか？`, ok: '済みにする' })) return
     }
     if (doneKeys.value.has(r.key)) return
     clearUndo()
