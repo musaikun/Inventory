@@ -188,7 +188,7 @@ const _ROOM_CLIENT_MSG_TYPES: Record<RoomClientMsg['type'], true> = {
   conflict_lock: true, item_add_request: true, item_add_response: true, leave: true, dissolve: true, ping: true,
 }
 
-/** 端末からルームへ送るメッセージの種類か */
+/** 端末からルームへ送るメッセージの種類か（テストが RoomDO の受け口と種類の一覧を照らす） */
 export function isRoomClientMsgType(t: unknown): t is RoomClientMsg['type'] {
   return typeof t === 'string' && Object.prototype.hasOwnProperty.call(_ROOM_CLIENT_MSG_TYPES, t)
 }

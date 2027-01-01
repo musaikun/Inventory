@@ -3,6 +3,7 @@
 //   守ること1（揃う）  : 全員の画面とルームの在庫が同じ
 //   守ること2（消えない）: 残った数が「それを見た上で誰かが直した、古い数」ではない（黙って前の数へ戻らない）
 //   守ること3（居る）  : 誰もルームから外れたままにならない
+//   守ること4（触れる）: 競合で止めた品目が、解決した後も止まったままにならない
 import { World, loadCode, rng } from './world.mjs'
 
 const ITEMS = ['トマト', 'なす', '卵']
@@ -32,6 +33,7 @@ export const GUARDED = [
     who: Object.fromEntries(['set', 'add', 'remove', 'bulk', 'cut', 'stall'].map((k) => [k, ['ゲスト']])) },
   { name: '1人が続けて20件を超えて入れる・消す（切れても、再読み込みしても）', ops: ['set', 'remove', 'bulk', 'wait', 'cut', 'restore', 'stall', 'reload'],
     who: Object.fromEntries(['set', 'remove', 'bulk', 'cut', 'stall', 'reload'].map((k) => [k, ['スタッフ']])) },
+  { name: '全部の操作を3人で', ops: Object.keys(OPS).filter((k) => k !== 'deliver') },
   { name: '送った物が行き違う', ops: ['set', 'add', 'remove', 'deliver', 'wait', 'resolve', 'wake'], calm: false },
 ]
 
@@ -46,10 +48,6 @@ export const FIXED = [
   { name: '店の2人が同時に入れると、選んだ答えがまた競合になり終わらない・揃わない', rule: '揃う', ops: [{ k: 'set', who: 'オーナー', item: '卵' }, { k: 'set', who: 'スタッフ', item: '卵' }, { k: 'wait', ms: 1499, c: 0 }, { k: 'wait', ms: 1800, c: 0 }] },
   { name: '開いた直後（つながる前）に入れて閉じたタブの数が、もう片方のタブからルームへ送られない', rule: '消えない', ops: [{ k: 'openTab', who: 'スタッフ' }, { k: 'set', who: 'スタッフ#2', item: '卵' }, { k: 'closeTab', who: 'スタッフ#2' }] },
   { name: 'ゲストが圏外で再読み込みして入れた数', rule: '消えない', ops: [{ k: 'cut', who: 'ゲスト', b: 1 }, { k: 'reload', who: 'ゲスト' }, { k: 'set', who: 'ゲスト', item: '卵' }] },
-]
-
-/** 今は崩れる手順（未対応・SYNC-006）。直ったらテストが落ちて知らせる */
-export const KNOWN = [
   { name: '切れている間に他の人が未入力へ戻した品目が、手元に残る', rule: '揃う', ops: [{ k: 'set', who: 'スタッフ', item: '卵' }, { k: 'deliver', all: true }, { k: 'cut', who: 'ゲスト', b: 1 }, { k: 'remove', who: 'スタッフ', item: '卵' }] },
   { name: 'まとめ役が切れている・再読み込み中に届いた競合の知らせが消え、ゲストだけ違う数のまま', rule: '揃う', ops: [
     { k: 'cut', who: 'ゲスト', b: 1 }, { k: 'set', who: 'スタッフ', item: '卵' }, { k: 'deliver', all: true }, { k: 'cut', who: 'スタッフ', b: 1 }, { k: 'cut', who: 'オーナー', b: 1 },
@@ -57,18 +55,21 @@ export const KNOWN = [
   { name: 'ゲストと店の人が同時に20件を超えて入れると、競合の知らせが制限で捨てられ、ゲストだけ違う数のまま', rule: '揃う', ops: [{ k: 'stall', who: 'スタッフ', b: 0 }, { k: 'bulk', who: 'ゲスト' }, { k: 'deliver', all: true }, { k: 'bulk', who: 'オーナー' }] },
 ]
 
+/** 今は崩れる手順（未対応）。見つけたら足す。直ったらテストが落ちて知らせる */
+export const KNOWN = []
+
 /** 入力のつながり。どの入力が、どの数を見た上で行われたか */
 class Edits {
   constructor() { this.byItem = {} }
   _list(item) { return this.byItem[item] ??= [{ qty: null, parents: [] }] }
-  latest(item, qty) { return this._list(item).findLast((e) => e.qty === qty) }
+  latest(item, qty, inputOnly = false) { return this._list(item).findLast((e) => e.qty === qty && !(inputOnly && e.chosen)) }
   /** このタブがいま見ている入力 */
   seen(tab, item) {
     const qty = tab.app.view()[item] ?? null, last = tab.seen[item]
     if (last && last.qty === qty) return last
-    return tab.seen[item] = (qty === null && !last ? this._list(item)[0] : this.latest(item, qty)) ?? { qty, parents: [], unknown: true }
+    return tab.seen[item] = (qty === null && !last ? this._list(item)[0] : this.latest(item, qty, true) ?? this.latest(item, qty)) ?? { qty, parents: [], unknown: true }
   }
-  add(tab, item, qty, parents) { const e = { qty, parents }; this._list(item).push(e); tab.seen[item] = e }
+  add(tab, item, qty, parents, chosen = false) { const e = { qty, parents, chosen }; this._list(item).push(e); tab.seen[item] = e }
   /** この数は、見た上で直されて古くなった数か */
   stale(item, qty) {
     const all = this._list(item), old = new Set(all.flatMap((e) => e.parents))
@@ -124,8 +125,9 @@ async function step(w, edits, op, nextQty) {
 function resolve(w, edits, tab, x, y) {
   const c = at(tab.app.pendingConflicts(), x)
   if (!c) return false
-  const parents = [edits.seen(tab, c.ingredient), edits.latest(c.ingredient, c.local.qty), edits.latest(c.ingredient, c.remoteQty)].filter(Boolean)
-  edits.add(tab, c.ingredient, tab.app.resolve(c, at(['mine', 'theirs', 'sum'], y)), parents)
+  // 選んだ答えは元の数と同じ値になる。見ていない他の人の答えを、見たことにしない
+  const parents = [edits.seen(tab, c.ingredient), edits.latest(c.ingredient, c.local.qty, true), edits.latest(c.ingredient, c.remoteQty, true)].filter(Boolean)
+  edits.add(tab, c.ingredient, tab.app.resolve(c, at(['mine', 'theirs', 'sum'], y)), parents, true)
   return true
 }
 
@@ -137,7 +139,7 @@ async function settle(w, edits) {
     let busy = false
     for (const t of w.tabs) {
       if (!t.app.state.isConnected && t.app.state.mode !== 'idle') { busy = true; await w.visible(t) }
-      if (t.app.unsent()) busy = true
+      if (t.app.unsent() || t.app.locked().length) busy = true
       if (resolve(w, edits, t, 0, 0.5)) { busy = true; await w.deliverAll() }
     }
     await w.advance(4000)
@@ -150,6 +152,7 @@ function problems(w, edits) {
   const out = [], room = w.roomInventory()
   const views = w.tabs.map((t) => [t.device.name, t.app.view(), t.app.state])
   for (const [name, , state] of views) if (!state.isConnected) out.push({ rule: '居る', text: `${name} がルームから外れたまま（${state.error ?? '理由なし'}）` })
+  for (const t of w.tabs) if (t.app.locked().length) out.push({ rule: '触れる', text: `${t.device.name} の ${t.app.locked().join('・')} が止まったまま` })
   for (const item of [...ITEMS, ...BULK]) {
     const all = [['ルーム', room[item] ?? null], ...views.map(([n, v]) => [n, v[item] ?? null])]
     if (new Set(all.map(([, q]) => q)).size > 1) out.push({ rule: '揃う', item, text: `${item} が揃わない: ${all.map(([n, q]) => `${n}=${q ?? '未入力'}`).join(' ')}` })

@@ -20,7 +20,8 @@ describe('前に崩れていた手順', () => {
   for (const k of FIXED) it(k.name, async () => { expect((await run(k.ops, 1)).problems).toEqual([]) })
 })
 
-describe('今は崩れる手順（直ったら KNOWN から外し、GUARDED の範囲を広げる）', () => {
+// KNOWN が空なら何もしない
+describe.skipIf(!KNOWN.length)('今は崩れる手順（直ったら KNOWN から外し、GUARDED の範囲を広げる）', () => {
   for (const k of KNOWN) {
     it(k.name, async () => {
       const { problems } = await run(k.ops, 1)

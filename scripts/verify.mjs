@@ -8,6 +8,7 @@
 //
 // 出力は検査ごとに1行。落ちた検査だけ、出力の最後を出す。1つでも落ちたら終了コード 1
 import { spawn, execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -47,6 +48,7 @@ add('check-rules', '.', 'node scripts/check-rules.mjs')
 add('check-structure', '.', 'node scripts/check-structure.mjs')
 add('check-docs-links', '.', 'node scripts/check-docs-links.mjs')
 add('check-api-contract', '.', 'node scripts/check-api-contract.mjs')
+add('check-leftovers', '.', 'node scripts/check-leftovers.mjs')
 
 if (touchApp) {
   add('app typecheck', 'app', 'npm run -s typecheck')
@@ -79,6 +81,20 @@ function run({ name, cwd, cmd }) {
   })
 }
 
+// 続けて変えている所（今の変更の前に、直近7日で3回以上 commit した製品のファイル）を1行ずつ出す。止めない。
+// 細かい変更を積むと前の仕組みが残るので、今の動きだけを初めから作るならこの形かを見直す（code-structure.md「動きを変えるとき」5）
+const REVIEW_DAYS = 7, REVIEW_TIMES = 3
+function churned() {
+  const base = baseArg || git('merge-base', 'HEAD', 'origin/develop')[0]
+  const src = files.filter(f => /^(app\/src|worker\/src|shared)\//.test(f) && !/\.test\.|\/test-stubs\//.test(f) && existsSync(join(ROOT, f)))
+  return src.flatMap(f => {
+    try {
+      const n = git('log', `--since=${REVIEW_DAYS}.days`, '--format=%h', base, '--', f).length
+      return n >= REVIEW_TIMES ? [`見直し: ${f} は今の変更の前の${REVIEW_DAYS}日に${n}回変わっている。今の動きだけを初めから作るならこの形か（code-structure.md「動きを変えるとき」）`] : []
+    } catch { return [] }
+  })
+}
+
 const scope = ALL ? '全部' : `${files.length} files（app ${appAll.length}・worker ${workerAll.length}・shared ${sharedSrc.length}）`
 console.log(`verify: ${scope}`)
 const results = await Promise.all(checks.map(run))
@@ -89,5 +105,7 @@ for (const r of failed) {
   const lines = r.out.replace(/\x1b\[[0-9;]*m/g, '').trimEnd().split('\n')
   console.log(`\n--- ${r.name} の最後の出力 ---\n${lines.slice(-30).join('\n')}`)
 }
+const review = ALL ? [] : churned()
+if (review.length) console.log(`\n${review.join('\n')}`)
 console.log(failed.length ? `\nverify: ${failed.length}件 落ちた` : 'verify: 全部通った')
 process.exit(failed.length ? 1 : 0)

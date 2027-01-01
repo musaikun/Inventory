@@ -218,7 +218,7 @@ export async function batchWithLog(
   }
 }
 
-/** 記録だけを足す（本体と別に書くとき） */
+/** 記録だけを足す（経路は本体と同じ batch で書く。テストが記録を直接足す） */
 export async function logChanges(
   db: D1Database, code: string, actor: LogActor | null | undefined, rows: readonly (LogRowIn | null | undefined)[] | null | undefined,
   nowIso: string = new Date().toISOString(),
@@ -307,11 +307,4 @@ export function checklistChange(prev: ChecklistLike | null | undefined, row: Che
     if (!_same(a, b)) changes[k] = [_cut(a), _cut(b)]
   }
   return Object.keys(changes).length ? { action: 'edit', changes: { ...changes, _name: _cut(row.name) } } : null
-}
-
-/** 記録を足す。失敗しても本体の保存は止めない（記録の表が無い古い D1 など） */
-export async function safeLog(
-  db: D1Database, code: string, actor: LogActor | null | undefined, rows: readonly (LogRowIn | null | undefined)[] | null | undefined,
-): Promise<number> {
-  try { return await logChanges(db, code, actor, rows) } catch (e) { console.warn('[change_log] skipped:', getField(e, 'message') ?? e); return 0 }
 }

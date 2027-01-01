@@ -33,42 +33,8 @@ const emit = defineEmits(['confirm', 'cancel'])
   </div>
 </template>
 
+<style scoped src="./nameModal.css"></style>
 <style scoped>
-.name-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.5);
-  z-index: 3000;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.name-modal-sheet {
-  background: #fff;
-  border-radius: 20px 20px 0 0;
-  padding: 20px 20px 40px;
-  width: 100%;
-  max-width: 480px;
-  box-shadow: 0 -4px 24px rgba(0,0,0,0.15);
-  animation: pt-up var(--pt-dur) var(--pt-ease);   /* 下から（D-066・style.css） */
-}
-
-.name-modal-title {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--text);
-  margin-bottom: 14px;
-  text-align: center;
-}
-
-.name-modal-prev {
-  font-size: 12px;
-  color: var(--text-muted);
-  text-align: center;
-  margin-bottom: 10px;
-}
-
 .name-modal-input {
   width: 100%;
   padding: 14px 16px;
@@ -91,15 +57,5 @@ const emit = defineEmits(['confirm', 'cancel'])
   font-weight: 600;
   color: var(--danger);
   margin: -10px 0 12px;
-}
-
-.name-modal-actions {
-  display: flex;
-  gap: 10px;
-}
-.name-modal-actions .btn {
-  flex: 1;
-  padding: 14px;
-  font-size: 15px;
 }
 </style>

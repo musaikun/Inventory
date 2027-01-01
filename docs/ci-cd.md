@@ -14,7 +14,7 @@ covers:
   - .github/workflows/gate-watch.yml
   - .github/workflows/quality-weekly.yml
   - .github/workflows/ui-nightly.yml
-reviewed: 2026-12-28
+reviewed: 2027-01-01
 ---
 
 # CI/CD
@@ -61,6 +61,7 @@ develop-preview は `e2e`・`worker-unit`・`app-unit`・`app-build` を同時�
 | docs | `node scripts/check-docs-links.mjs` | ○ | リンク切れ（見出しへのリンクも）・文書の数値と `constants.ts`（数のすぐ後に定数の名前があるもの）・Worker の経路が api-design に全部載っているか・主要ファイル一覧・セッション記録のファイル名。`ci.yml` では鮮度（`status.mjs --check`。文書の古い候補・止まった進行中・残った作業記録・本番済みの「更新待ち」・ずれた行番号・D-072 からの「結果」の無い判断）も警告だけで出す。本番の commit は `gh` で Production Backend の最後の apply から読む（`actions: read`） |
 | コードの形 | `node scripts/check-structure.mjs`（docs job と Worker の job） | ○ | 新しいファイルは500行まで。記録済みの大きなファイル（`scripts/structure-baseline.json`）は増やさない・減ったら記録も下げる。依存の向き（shared は app・worker を読まない、app と worker は互いを読まない。test は除く）（HARN-001） |
 | 決まり | `node scripts/check-rules.mjs`（ci の docs job・develop-preview の関門） | ○ | lint・テストで見ていない決まり: version と lockfile・docs の先頭プロパティと本文の「最終更新:」・最後の commit に model の ID が無い・wrangler.toml（nodejs_compat・observability・DO は SQLite）・Worker で CREATE しない・関門の E2E で waitForTimeout を使わない（HARN-02） |
+| 残りかす | `node scripts/check-leftovers.mjs`（ci の docs job・develop-preview の関門） | ○ | 古いモック（vi.mock が相手にもう無い名前を返す）・どの製品のコードも読まないファイル・どこにも出てこない export（User 2027-01-01 → `docs/standards/code-structure.md`「動きを変えるとき」）。数えるだけの残りは CODE-04 |
 | 認可・データの台帳 | `node scripts/check-ledgers.mjs <結果>`（Worker の job。`npm test` の vitest の JSON を読む。テストは増やさない） | ○ | `quality/authz-cases.json`・`data-cases.json` に書いたテストが実在して通るか・照合先（Worker の全経路・RoomDO のメッセージ・取り消し）が台帳に全部あるか。日次の G-SEC-4 を待たずに push で止める（HEALTH-001） |
 | 品質の測定 | `scripts/health/check-rubric.mjs`・`check-skips.mjs`・`node --test scripts/health/*.test.mjs`（develop-preview の Worker の job・ci の docs job だけ） | ○ | 基準そのものの検査・採点のテスト・関門のテストを黙って止めていないか（`.skip`・`.only`・`fixme`・`test.fail`・`xit`。許すものは `quality/test-skips.json` に理由と期限）。数秒（HEALTH-001・QA-09） |
 | 画面のテスト | `ui-nightly.yml`: `npm run test:ui`・`E2E_UI_ONLY=1 npx playwright test` | × | push では回さない（毎晩 develop で1回 → D-077）。何も止めない。落ちたら定時の run が赤になり、直すか消すかを決める。画面を変えた session は手元で `cd app && npm run test:ui` を回す |
@@ -211,6 +212,7 @@ scripts/check-api-contract.mjs # 画面が呼ぶ経路が Worker に全部ある
 scripts/check-docs-links.mjs   # docs 検査
 scripts/check-structure.mjs    # ファイルの行数の上限・依存の向き（HARN-001）
 scripts/check-rules.mjs        # lint・テストで見ていない決まり（HARN-02・quality/must-rules.json）
+scripts/check-leftovers.mjs    # 残りかす（古いモック・読まれないファイル・使われない export）
 scripts/ops-report.mjs         # 運用の報告（本番のエラー・掃除。HARN-001）
 scripts/structure-baseline.json # 上限を超えている既存ファイルの今の行数（増やさない）
 scripts/status.mjs             # 状況の1枚・鮮度の検査（DOC-006）

@@ -5,7 +5,9 @@ covers:
   - scripts/health/lintWarnings.mjs
   - scripts/check-structure.mjs
   - scripts/js-baseline.json
-reviewed: 2026-12-31
+  - scripts/check-leftovers.mjs
+  - scripts/health/leftovers.mjs
+reviewed: 2027-01-01
 ---
 
 # コードの形の決まり
@@ -36,6 +38,16 @@ App.vue が 4,901 行になったのは、新しい機能をルートに書き�
 4. **現行の文書は今の動きだけを書く**: 変えた経緯は sessions と git に残し、置き換わった節は消すか、有効な部分だけにする
 5. **終わる前に見直す**: 同じ所を続けて3回以上変えたら必ず。「今の動きだけを、初めから作るならこの形か」。違えば作り直す。
    見直しは動きを変えない別の commit にし、画面は直す前後の画像を比べる
+
+機械で見る所（User 2027-01-01）:
+
+| 何を | どこで | 止めるか |
+|---|---|---|
+| 古いモック（テストの `vi.mock` が、相手がもう export していない名前を返す）・どの製品のコードも読まないファイル（テストだけが読む物を含む）・どこにも出てこない export | `scripts/check-leftovers.mjs`（verify と CI の関門） | 止める |
+| テストだけが使う export・8行以上の重複・`.vue` の使われない CSS・現行の docs にあってコードに無い名前 | CODE-04（`scripts/health/leftovers.mjs`・基準値 `quality/leftovers-baseline.json`） | 数えるだけ。増やさない |
+| 直近7日に3回以上変えた製品のファイル | `verify.mjs` が1行出す（上の5のきっかけ） | 止めない |
+
+テストのために残す口は、名前を `_` で始めるか、すぐ上のコメントにテストのためと書く（CODE-04 は数えない）。
 
 ## 通ったところのリファクタリング
 

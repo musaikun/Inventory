@@ -8,11 +8,11 @@ import { TAB_ID } from '../utils/tabId.js'
 import { WS_BASE as WORKER_URL } from '../utils/api.js'
 import { deviceId, deviceName, actorId } from './useDeviceId.js'
 import { state, conn, markDisconnected, RECONNECT_DELAYS, WS_ERROR_MESSAGES } from './syncState.js'
-import { noteRev, ackChange, heard, outboxOffline } from './syncOutbox.js'
+import { heard, outboxOffline } from './syncOutbox.js'
 import { isRoomServerMsg } from './syncInbound.js'
 import { loadHostToken, typeQuery } from './syncRoomApi.js'
 import { saveSession, startHeartbeat, stopHeartbeat, clearReconnectTimer } from './syncLifecycle.js'
-import { onUpdate, onRemove, onOrderUpdate, onOrderRemove, onNote, onRecountFlag, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './syncItemMsgs.js'
+import { onUpdate, onRemove, onRev, onOrderUpdate, onOrderRemove, onNote, onRecountFlag, onConflictNotify, onConflictLock, onItemAddRequest, onItemAddResponse } from './syncItemMsgs.js'
 import { onJoined } from './syncJoined.js'
 import { onParticipants, onDone, onChatMessage, onChatDeleted, onAuditEntry, onConfigUpdate, onSessionStarted, onSessionEnded, onGuestsState, onGuestsClosed, onDissolved, onError, onTyping } from './syncRoomMsgs.js'
 
@@ -41,7 +41,7 @@ function _itemMsg(msg: ReceivedRoomServerMsg): boolean {
 function _roomMsg(msg: ReceivedRoomServerMsg): void {
   switch (msg.type) {
     case 'joined':            onJoined(msg); break
-    case 'rev':               noteRev(msg.rev); ackChange(msg.id); break
+    case 'rev':               onRev(msg); break
     case 'participants':      onParticipants(msg); break
     case 'done':              onDone(msg); break
     case 'message':           onChatMessage(msg); break

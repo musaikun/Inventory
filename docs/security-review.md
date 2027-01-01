@@ -14,7 +14,7 @@ covers:
   - worker/src/rateLimiter.ts
   - app/public/_headers
   - worker/src/mcpRoutes.ts
-reviewed: 2026-12-21
+reviewed: 2027-01-01
 ---
 
 # セキュリティレビュー — 飲食店棚卸システム
@@ -147,7 +147,7 @@ remote事実は [WEB-001 read-only preflight](quality-foundation/tasks/WEB-001.m
 - **リスク**: 旧実装は SHA-256(shopCode:pin)（高速ハッシュ・saltは公開情報の店舗コードのみ）。
   D1流出時に全店舗のPINが総当たりで即割れる。S-01/S-05 のオンライン制限をかいくぐれた場合も脆弱
 - **対策**: PBKDF2（`crypto.subtle.deriveBits`・SHA-256ベース・100,000反復・16バイトのランダムsalt）へ移行。
-  保存形式 `pbkdf2$<iter>$<saltB64>$<hashB64>`。照合は定数時間比較（`_ctEqual`）
+  保存形式 `pbkdf2$<iter>$<saltB64>$<hashB64>`。照合は定数時間比較（`bytesEqual`・`worker/src/safeCompare.ts`）
 - **透過移行**: 新規登録は即PBKDF2。既存の旧SHA-256店舗は**次回ログイン成功時に自動で再ハッシュ**して
   `stores.pin_hash` を更新（ユーザー操作・強制ログアウト不要）。反復回数を将来引き上げた場合も同経路で更新
 - **実装**: `credentials.ts`（`_hashPin` / `verifyPinHash` / `_legacySha256`）・`authHandler.ts`（login の rehash）、`constants.ts`（`PBKDF2_ITERATIONS`）

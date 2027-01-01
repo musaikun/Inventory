@@ -9,7 +9,8 @@ import { putChange, resetOutbox } from './syncOutbox.js'
 import { hooks } from './syncHooks.js'
 import type { ItemAddRequest } from './syncHooks.js'
 import { isRecord } from './configShape.js'
-import { lockConflicts, dropConflict, publishConflicts } from './syncConflicts.js'
+import { lockConflicts, dropConflict, publishConflicts, waitForHost, takeDueNotices, conflictCount, hasConflict, dropOldLocks } from './syncConflicts.js'
+import type { ConflictSides } from './syncConflicts.js'
 
 /** ホスト側: ゲストからの品目追加申請キュー */
 export const pendingItemRequests: ItemAddRequest[] = reactive<ItemAddRequest[]>([])
@@ -97,14 +98,24 @@ export function broadcastTyping(ingredient: string, active: boolean): void {
   sendIfOpen({ type: 'typing', ingredient, active })
 }
 
-/** 競合の知らせ（ゲスト → ホスト）。guest は自分の値と入れた人、host はルームから届いた値 */
-export interface ConflictSides {
-  fromName: string
-  guest: { qty: unknown, unit: string | undefined }
-  host: { qty: unknown, unit: string | undefined }
-}
 export function broadcastConflictNotify(ingredient: string, { fromName, guest, host }: ConflictSides): void {
   sendIfOpen({ type: 'conflict_notify', ingredient, fromName, guestQty: guest.qty, guestUnit: guest.unit, hostQty: host.qty, hostUnit: host.unit })
+}
+
+/** ゲスト: 品目を止めてホストに選んでもらう。答えが届くまで知らせ直す */
+export function askHost(ingredient: string, sides: ConflictSides, rev: unknown): void {
+  waitForHost(ingredient, sides, rev)
+  sendConflictNotices()
+}
+/** 競合の定期の見回り。ホストは止める品目を、ゲストは答えの無い競合を送り直す */
+export function conflictTick(): void {
+  if (conflictCount() > 0) syncConflictLock()
+  else { dropOldLocks(); sendConflictNotices() }
+}
+/** 知らせる時が来た競合を送る */
+export function sendConflictNotices(): void {
+  if (conn.ws?.readyState !== WebSocket.OPEN) return
+  for (const [ingredient, sides] of takeDueNotices()) broadcastConflictNotify(ingredient, sides)
 }
 
 export function broadcastItemAddRequest(name: string, unit: string | null | undefined, code: string | null | undefined, requestId: string): void {
@@ -123,6 +134,12 @@ export function dismissItemAddRequest(requestId: unknown): void {
 // 競合の待ち行列は composables/syncConflicts.ts。止めた品目をルームの全員へ送る
 export function syncConflictLock(): void {
   lockConflicts(ingredients => sendIfOpen({ type: 'conflict_lock', ingredients }))
+}
+
+// ほかの端末の値で決まった。古い数のカードを残すと、押したときに新しい値を巻き戻す
+export function withdrawConflict(ingredient: string): void {
+  if (!hasConflict(ingredient)) return
+  dismissConflict(ingredient)
 }
 
 // 解決済み競合をキューから除去

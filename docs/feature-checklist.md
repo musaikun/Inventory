@@ -1,7 +1,7 @@
 ---
 summary: 新機能・仕様変更の共通 DoD（10分野・事故から育てる）
 status: 規範
-reviewed: 2026-12-14
+reviewed: 2027-01-01
 ---
 
 # 新機能 共通チェックリスト（Definition of Done）
@@ -52,7 +52,7 @@ reviewed: 2026-12-14
 - [ ] **[該当時]** 🤖🖐 同時操作（同一品目3秒以内の競合 → 解決バナー。時間差 → 上書き+トースト。→ `test-cases.md` C系）
 - [ ] **[該当時]** 🖐 途中参加・途中離脱（joined で**必ずホストの状態に揃う**か。ゲスト残存・ホスト再入室 → `test-cases.md` R/N/L系）
 - [ ] **[該当時]** **ゲストへの公開範囲**（進行中WSのguest configには単価を送らない。一方、完了後の共有resultは単価・小計・合計を含む。共有URLで見える項目を`room-url-design.md`、privacy、UIで一致させる）
-- [ ] **[該当時]** 新しい WS メッセージ型は `sync-spec.md` に追記＋ホスト専用操作は `_isHost` 検証
+- [ ] **[該当時]** 新しい WS メッセージ型は `sync-spec.md` に追記＋ホスト専用操作は `isHost`（`worker/src/roomPeers.ts`）で確かめる
 - [ ] **[該当時]** DO storage のキー肥大（1つの値は128KiBまで。auditLog は `audit:` の塊に分けてある。在庫は1キー → `sync-spec.md` の既知gap）
 
 ## 5. 権限・認可・マルチテナント

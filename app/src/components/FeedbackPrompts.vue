@@ -129,17 +129,6 @@ defineExpose({ openFeedback })
 }
 .feedback-actions .btn { flex: 1; padding: 14px; font-size: 15px; }
 
-.feedback-skip {
-  display: block;
-  margin: 12px auto 0;
-  background: none;
-  border: none;
-  font-size: 13px;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 6px 12px;
-  -webkit-tap-highlight-color: transparent;
-}
 
 .feedback-thanks {
   display: flex;

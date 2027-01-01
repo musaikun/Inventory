@@ -30,6 +30,7 @@ const _stack = ref<BusyEntry[]>([])
 
 /** 画面に出す文言。空なら出さない。積みの一番上（最後に始めた処理）を出す */
 export const busyLabel = computed(() => _stack.value[_stack.value.length - 1]?.label ?? '')
+/** 出しているものがあるか（画面は busyLabel を見る。テストが積みの空を確かめる） */
 export const isBusy = computed(() => _stack.value.length > 0)
 
 const _now = () => (typeof performance === 'object' ? performance.now() : Date.now())

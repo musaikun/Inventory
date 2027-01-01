@@ -11,7 +11,7 @@ import { isRecord } from './configShape.js'
 import { auditLog, capAuditLog } from './syncAudit.js'
 import { participants, messages, unreadCount, setTyping, clearTyping, addSysMsg, updateParticipants } from './syncPresence.js'
 import type { ParticipantRow } from './syncPresence.js'
-import { conflictCount } from './syncConflicts.js'
+import { conflictCount, clearConflicts, publishConflicts } from './syncConflicts.js'
 import { syncConflictLock } from './syncSend.js'
 import { resetClientState, saveSession } from './syncLifecycle.js'
 
@@ -82,7 +82,7 @@ export function onSessionStarted(msg: Msg<'session_started'>): void {
   noteRev(msg.rev)
   state.sessionId       = msg.sessionId ?? null
   state.isSessionActive = true
-  if (isNewSession) resetOutbox(state.sessionId)
+  if (isNewSession) { resetOutbox(state.sessionId); clearConflicts(); publishConflicts() }
   // ゲストの鍵も新しい棚卸のものへ。古い鍵のままだと、つなぎ直しと再読み込みで断られる
   if (isNewSession && state.mode === 'joining') {
     conn.joinSessionId = state.sessionId

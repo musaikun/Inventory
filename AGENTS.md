@@ -198,6 +198,8 @@ app の lint・typecheck・build・関係するテスト・worker か shared な
   app/src・worker/src・shared の新しい `.js`・`lang="ts"` の無い新しい SFC は止まる。TS へ移したら `--update` で `scripts/js-baseline.json` から外す
 - 毎回: `node scripts/check-rules.mjs`（関門・数秒）。lint・テストで見ていない決まり（version と lockfile・docs の先頭プロパティと「最終更新:」・
   commit の model の ID・wrangler.toml・Worker の CREATE・関門の E2E の waitForTimeout）。一覧と強制の割合は `quality/must-rules.json`（HARN-02）
+- 毎回: `node scripts/check-leftovers.mjs`（関門・数秒）。古いモック・どの製品のコードも読まないファイル・どこにも出てこない export を止める。
+  verify は、直近7日に3回以上変えたファイルに「見直し」の1行を出す（→ `docs/standards/code-structure.md`「動きを変えるとき」）
 - 画面を変えたら: `cd e2e && npm run shots`（関門ではない）。ローカルの Worker とアプリで主要な画面を撮り、
   `e2e/.shots/*.png` を見てから push する。開いたときのブラウザのエラーは `e2e/.shots/summary.md`（例外があれば落ちる）。
   画面を足したら `e2e/shots/screens.spec.js` の一覧に1行足す

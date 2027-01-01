@@ -33,35 +33,6 @@ export function isOrderDay(schedule: unknown, date: Date = new Date()): boolean 
   return schedule.days.includes(date.getDay())
 }
 
-// 次の発注曜日ラベル。today は含めず翌日以降で最も近い発注曜日。
-export function nextOrderDayLabel(schedule: unknown, date: Date = new Date()): string {
-  if (!hasSchedule(schedule)) return ''
-  for (let i = 1; i <= 7; i++) {
-    const d = (date.getDay() + i) % 7
-    if (schedule.days.includes(d)) return weekdayLabel(d)
-  }
-  return ''
-}
-
-// 締切ステータス。deadline='HH:MM'。now 基準。
-//   { has, past, label }。past=締切を過ぎている。
-export interface DeadlineStatus { has: boolean; past: boolean; label: string }
-
-export function deadlineStatus(schedule: unknown, now: Date = new Date()): DeadlineStatus {
-  if (!hasSchedule(schedule) || !schedule.deadline) return { has: false, past: false, label: '' }
-  const deadline = String(schedule.deadline)
-  const [h = NaN, m = NaN] = deadline.split(':').map(Number)
-  if (!Number.isFinite(h)) return { has: false, past: false, label: '' }
-  const dl = new Date(now)
-  dl.setHours(h, Number.isFinite(m) ? m : 0, 0, 0)
-  const diffMin = Math.round((dl.getTime() - now.getTime()) / 60000)
-  if (diffMin < 0) return { has: true, past: true, label: `締切${deadline} 超過` }
-  const hh = Math.floor(diffMin / 60)
-  const mm = diffMin % 60
-  const remain = hh > 0 ? `あと${hh}時間${mm ? mm + '分' : ''}` : `あと${mm}分`
-  return { has: true, past: false, label: `締切${deadline}（${remain}）` }
-}
-
 // ── 複数スケジュール ────────────────────────────────────────────────────────
 // 仕入先ごとに発注曜日・締切が違うため、スケジュールは配列で持つ。
 // schedules = [{ id, name, days, deadline }]（最大 MAX_ORDER_SCHEDULES 件）
@@ -111,10 +82,6 @@ export function scheduleName(s: unknown, index: number = 0): string {
   return String((isRecord(s) ? s.name : undefined) ?? '').trim() || `発注${index + 1}`
 }
 
-export function hasAnySchedule(list: unknown): boolean {
-  return Array.isArray(list) && list.some(hasSchedule)
-}
-
 // 全スケジュールの発注曜日の和集合（昇順）。消費推定の orderDays に渡す。
 const _days = (s: unknown): readonly unknown[] => (isRecord(s) && Array.isArray(s.days) ? s.days : [])
 
@@ -144,17 +111,3 @@ export function orderIntervalDays(list: readonly unknown[] | null | undefined): 
 export function todaySchedules<T>(list: readonly T[] | null | undefined, date: Date = new Date()): T[] {
   return (list || []).filter(s => isOrderDay(s, date))
 }
-
-// 翌日以降で最も近い発注。{ dayLabel, names[] } | null（当日は含めない）
-export function nextScheduleOccurrence(list: readonly unknown[] | null | undefined, date: Date = new Date()): { dayLabel: string; names: string[] } | null {
-  if (!hasAnySchedule(list)) return null
-  for (let i = 1; i <= 7; i++) {
-    const d = (date.getDay() + i) % 7
-    const names = (list || [])
-      .map((s, idx) => _days(s).includes(d) ? scheduleName(s, idx) : null)
-      .filter((n): n is string => !!n)
-    if (names.length) return { dayLabel: weekdayLabel(d), names }
-  }
-  return null
-}
-

@@ -8,6 +8,7 @@ import { canonical, sha256 } from './score.mjs'
 import { checkMigrations } from './migrations.mjs'
 import { analyzeBuild } from './bundle.mjs'
 import { findCycles } from './cycles.mjs'
+import { leftoversValue } from './leftovers.mjs'
 import { compareLegal } from './legal.mjs'
 import { checkLicenses } from './licenses.mjs'
 import { mustRules } from './mustRules.mjs'
@@ -245,6 +246,8 @@ const checks = {
     try { const j = JSON.parse(r.stdout.trim().split('\n').pop()); return j.status ? j : { provenance: 'run', value: j.value } }
     catch { return { status: 'error', value: { why: `lintWarnings ${r.code}: ${r.out.trim().split('\n').slice(-1)[0]?.slice(0, 160)}` } } }
   },
+  // CODE-04: 残りかす（テストだけが使う export・重複・使われない CSS・docs の古い名前）の基準値からの増加率（leftovers.mjs）
+  'CODE-04.daily': ({ root }) => { const r = leftoversValue(root); return r.status ? r : { provenance: 'run', value: r.value } },
   // SUPP-08: 保守の終わった Node・過ぎた期限が無い（eol.mjs を別の process で。endoflife.date を読むだけ）
   'SUPP-08.weekly': ({ root }) => {
     const r = run('node', ['scripts/health/eol.mjs'], root)
