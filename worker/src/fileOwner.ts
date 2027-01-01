@@ -4,7 +4,10 @@ import {canEdit} from '../../shared/taskRights.js'
 import {loadTaskForWrite} from './taskSave.js'
 import {ctxCan,type AuthCtx} from './staffHandler.js'
 import {loadRule} from './groupRules.js'
-import type {ChecklistRow,GroupTaskRow,PersonalTaskRow} from './d1Rows.js'
+import {groupEnded} from '../../shared/groupRepeat.js'
+import {jstDateKey} from '../../shared/dateKey.js'
+import type {ChecklistRow} from './d1Rows.js'
+import type {GroupTaskRow,PersonalTaskRow} from './ownWorkRows.js'
 
 interface Owner {prefix:string,editable:boolean}
 const actorOf=(who:AuthCtx)=>who.staffId||'owner'
@@ -27,7 +30,7 @@ async function group(db:D1Database,code:string,who:AuthCtx,id:string):Promise<Ow
   const rule=await loadRule(db,code,id)
   if(rule){
     const mine=who.isAdmin||rule.creator===actor
-    return mine||rule.ids.includes(actor) ? {prefix,editable:mine&&!rule.end} : null
+    return mine||rule.ids.includes(actor) ? {prefix,editable:mine&&!groupEnded(rule,jstDateKey(Date.now()))} : null
   }
   const {results:rows}=await db.prepare('SELECT * FROM group_tasks WHERE shop_code=? AND id=? AND cancelled_at IS NULL')
     .bind(code,id).all<GroupTaskRow&{creator:string}>()

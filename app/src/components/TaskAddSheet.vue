@@ -19,10 +19,10 @@ import RoutineScope from './RoutineScope.vue'
 import TaskFilePick from './TaskFilePick.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
-import { staffNames } from '../composables/useAuth.js'
+import { isAdmin, staffNames } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { pushSubscribed } from '../composables/usePush.js'
-import { routineOptions } from '../composables/taskFeatures.js'
+import { routineOptions, workPeriods } from '../composables/taskFeatures.js'
 import { TASK_TEXT_MAX, TASK_NOTE_MAX } from '../services/taskFields.js'
 import { localDateKey } from '../utils/localDate.js'
 import { createTaskForm, setKind, formKey, draftOf, dayPlus, asKind, type Kind } from '../composables/taskFormState'
@@ -61,13 +61,16 @@ const heading = computed(() => `${editOf && kind.value === 'task' ? 'チェッ�
 const md = (d: string) => (d === today ? '今日' : d === tomorrow ? '明日' : `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`)
 const near = [{ label: '今日', day: today }, { label: '明日', day: tomorrow }]
 const { ruleText, setRepeat, toggleWeekday, repeatDays, repeatLabel } = useTaskRepeat(f, today)
-const { meaning, more, tiles, lost, dropLost, hasWho, why } = useTaskOptions({ f, today, editing, locked, groupRepeat: () => !!props.targets.groupRepeat, repeatLabel: () => repeatLabel.value, dayLabel: md })
+const { meaning, more, tiles, lost, dropLost, hasWho, why } = useTaskOptions({ f, today, editing, locked, oneDay: !!editOf && editOf.repeat === 'none',
+  endable: !editOf || isAdmin.value || isMeId(editOf.createdById), groupRepeat: () => !!props.targets.groupRepeat, repeatLabel: () => repeatLabel.value, dayLabel: md })
 const hints = useNameHints({ f, today, setRepeat, meaning: () => meaning.value, canRepeat: () => !props.planId && (kind.value === 'task' || kind.value === 'own' || (kind.value === 'group' && !!props.targets.groupRepeat)) })
 
-// 日付を変えたら、それより前になった終わりの日は外す。日付を未定にしたら時刻も外す
+// 終わる日に選べる最初の日。繰り返しは始める日と同じでもよい（1日だけなら期間にしない）
+const endMin = computed(() => { const from = day.value || today; return repeat.value !== 'none' ? (from > today ? from : today) : dayPlus(from, 1) })
+// 日付を変えたら、それより前になった終わる日は外す。日付を未定にしたら、終わる日と時刻も外す
 watch(day, d => {
-  if (deadline.value && deadline.value <= (d || today)) deadline.value = ''
-  if (!d) f.time.value = f.endTime.value = ''
+  if (deadline.value && deadline.value < endMin.value) deadline.value = ''
+  if (!d) deadline.value = f.time.value = f.endTime.value = ''
 })
 
 // ── 「必要なら」のボタン。押すと、その下に開く（1つだけ）──
@@ -149,9 +152,9 @@ watch(() => [formKey(f), draftable.value], () => {
     <RoutineScope v-if="routineOptions && editOf && kind === 'repeat' && editOf.repeat !== 'none' && !editOf.paused" :id="editOf.id" v-model="onlyDate" v-model:from="fromDate" :start="editOf.startDate" :end="editOf.endDate || ''" />
 
     <div v-if="kind === 'progress'" class="wf-q">いつまで
-      <DayPick v-model="deadline" :today="today" label="いつまで" :quick="[{ label: '1週間後', day: nextWeek }]" none="未定" :min="dayPlus(day || today, 1)" />
+      <DayPick v-model="deadline" :today="today" label="いつまで" :quick="[{ label: '1週間後', day: nextWeek }]" none="未定" :min="endMin" />
     </div>
-    <div v-else-if="kind !== 'repeat' && !locked" class="wf-q">{{ repeat !== 'none' ? '始める日' : kind === 'group' ? 'いつまで' : '日付' }}
+    <div v-else-if="kind !== 'repeat' && !locked" class="wf-q">{{ repeat !== 'none' ? '始める日' : kind === 'group' && !workPeriods ? 'いつまで' : '日付' }}
       <DayPick v-model="day" :today="today" label="日付" :quick="near" :none="kind === 'task' && !editOf && !planId ? '未定' : undefined" :min="kind === 'event' ? '' : today" />
       <small v-if="!day">ホームの「いつか」に入ります</small>
     </div>
@@ -171,7 +174,7 @@ watch(() => [formKey(f), draftable.value], () => {
       <QuickTime v-if="openPanel === 'time'" :form="f" :meaning="meaning" :single="f.listDay.value" />
       <label v-else-if="openPanel === 'memo'">メモ<textarea v-model="note" rows="3" :maxlength="TASK_NOTE_MAX"></textarea></label>
       <DayPick v-else-if="openPanel === 'from'" v-model="day" :today="today" label="始める日" :quick="near" :min="today" />
-      <DayPick v-else-if="openPanel === 'end'" v-model="deadline" :today="today" label="終わる日" :quick="[]" none="同じ日" :min="dayPlus(day || today, 1)" />
+      <DayPick v-else-if="openPanel === 'end'" v-model="deadline" :today="today" label="終わる日" :quick="[]" :none="repeat === 'none' ? '同じ日' : '決めない'" :min="endMin" />
       <template v-else-if="openPanel === 'repeat'">
         <div class="wf-sg n4" role="group" aria-label="繰り返し"><button v-for="x in [['none', 'しない'], ['daily', '毎日'], ['weekly', '毎週'], ['monthly', '毎月']]" :key="x[0]" type="button" :aria-pressed="repeat === x[0]" @click="setRepeat(x[0] ?? '')">{{ x[1] }}</button></div>
         <div v-if="repeat === 'weekly'" class="wf-sg n7" role="group" aria-label="曜日"><button v-for="(w, i) in WEEK" :key="w" type="button" :aria-pressed="weekdays.includes(i)" @click="toggleWeekday(i)">{{ w }}</button></div>

@@ -2,6 +2,7 @@ import {frequency,personalOn,type Frequency} from '../../../shared/monthRules.js
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { currentStaff, isAuthenticated } from './useAuth.js'
 import { isRecord } from './configShape.js'
+import { workPeriods } from './taskFeatures.js'
 import { shopCode } from './storeShopCode.js'
 import { apiFetch, ApiError } from '../utils/api.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -13,26 +14,29 @@ export interface PersonalItem {
   text:string
   day:string
   repeat:Repeat
+  end?:string|null   // 終わる日（0071）
   completed:string[]
   version:string
 }
 type Command =
-  | {op:'add'|'edit',text:string,day:string,repeat:Repeat}
+  | {op:'add'|'edit',text:string,day:string,repeat:Repeat,end?:string|null}
   | {op:'mark',on:string,done:boolean}
   | {op:'remove'}
 function isItem(v:unknown):v is PersonalItem {
   return isRecord(v) && typeof v.id==='string' && typeof v.text==='string' &&
     typeof v.day==='string' && typeof v.version==='string' &&
-    frequency(v.repeat) &&
+    frequency(v.repeat) && (v.end==null || typeof v.end==='string') &&
     Array.isArray(v.completed) && v.completed.every(d=>typeof d==='string')
 }
 export function scheduled(t:PersonalItem,day:string) {
   if (t.day>day) return false
-  return t.repeat==='once' || personalOn(t.day,t.repeat,day)
+  return t.repeat==='once' || ((!t.end || day<=t.end) && personalOn(t.day,t.repeat,day))
 }
 const LOAD_ERROR='個人タスクを取得できませんでした'
 // 同じ一覧を出している別の画面（ホームと業務管理）にも読み直させる
 const changed=ref(0)
+/** 済みを付ける日（1回だけなら、始まりの日） */
+const _slot=(t:PersonalItem,today:string)=>t.repeat==='once'?t.day:today
 /** 登録で新しくできた1件の id（1件に決まらなければ ''） */
 function _madeId(list:readonly PersonalItem[], op:Command, before:ReadonlySet<string>):string {
   if (op.op!=='add') return ''
@@ -47,8 +51,7 @@ export function usePersonalTasks(clear:()=>void) {
   const today=ref(localDateKey())
   const actor=computed(()=>currentStaff.value ? currentStaff.value.id : 'owner')
   const path=computed(()=>'/store/'+shopCode.value+'/tasks')
-  const on=(t:PersonalItem)=>t.repeat==='once'?t.day:today.value
-  const done=(t:PersonalItem)=>t.completed.includes(on(t))
+  const done=(t:PersonalItem)=>t.completed.includes(_slot(t,today.value))
   const active=computed(()=>items.value.filter(t=>scheduled(t,today.value) && !done(t)))
   let session=0, request=0
   function reset(){
@@ -69,6 +72,7 @@ export function usePersonalTasks(clear:()=>void) {
       if (n!==request) return
       if (!isRecord(data) || data.actor!==actor.value || !Array.isArray(data.personal)) { reset(); tried.value=true; return }
       items.value=data.personal.filter(isItem)
+      workPeriods.value=data.periods===true
       ready.value=tried.value=true
       failed.value=false
       error.value=''
@@ -120,5 +124,5 @@ export function usePersonalTasks(clear:()=>void) {
     window.removeEventListener('storage',storage)
   })
   const saveError=computed(()=>error.value===LOAD_ERROR?'':error.value)
-  return {items,ready,tried,failed,busy,error,saveError,today,active,done,on,save,load}
+  return {items,ready,tried,failed,busy,error,saveError,today,active,done,on:(t:PersonalItem)=>_slot(t,today.value),save,load}
 }

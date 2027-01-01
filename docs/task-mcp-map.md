@@ -54,6 +54,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
 | やることを足す（日付なし＝いつか・今日・先の日） | `useTasks.addTask` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/tasks` 新規・`date`（'' はいつか）・`text`・`dueTime`・`endTime`・`note`・`visibility` | `add_task`（`text`・`date`・`dueTime`・`endTime`・`note`・`adminsOnly`） | tasks.add |
+| 期間のあるやること（日付と終わる日。進行中ではない） | `addTask`（`deadline`） | 同上・`deadline`（`progress` は無い） | まだ無い（`add_task` の `deadline` は進行中になる） | 下の「2」で決める |
 | 締め切りのあるやること（進行中） | `addTask`（`progress: 'doing'`・`deadline`） | 同上・`progress`・`deadline`（未定は null）・`date` は始める日 | `add_task`（`deadline`: 日付か `undecided`） | tasks.add |
 | 子タスク（小さな手順）付きで足す | `addTask`（`steps`） | `steps`（`[{ id, text, done }]`） | `add_task`（`checklist`・いつか／進行中のとき） | tasks.add |
 | その日1回のチェック表を足す | `useChecklists.saveChecklist` ← TaskAddSheet（`useTaskSubmit.ts`） | `POST /store/:code/checklists`・`repeat: 'none'`・`startDate`・`items`・`dueTimes` | `add_task`（`checklist`・今日／先の日のとき） | tasks.add |

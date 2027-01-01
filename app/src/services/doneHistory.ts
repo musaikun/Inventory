@@ -33,13 +33,13 @@ const _diff = (a: unknown, b: unknown): number => Math.round((_utc(b) - _utc(a))
 
 /**
  * 期限に対してどうだったか。null = 期限の無いもの（いつか・締め切り未定の進行中）
- * 進行中は締め切り（deadline）、やることはその日（と時刻）が期限
+ * 終わる日（deadline）があればその日、無ければその日（と時刻）が期限。進行中は終わる日だけ
  */
 export function lateness(t: DoneTask | null | undefined): { late: boolean; days: number } | null {
   if (!t?.doneAt) return null
   const doneDay = localDateKey(_date(t.doneAt))
-  if (t.progress) {
-    if (!t.deadline) return null
+  if (t.progress && !t.deadline) return null
+  if (t.deadline) {
     const d = _diff(t.deadline, doneDay)
     return { late: d > 0, days: Math.max(0, d) }
   }

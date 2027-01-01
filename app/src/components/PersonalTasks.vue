@@ -22,7 +22,7 @@ function close(){
 }
 const {items,ready,tried,failed,busy,error,saveError,today,active,done,on,save,load}=usePersonalTasks(close)
 const team=computed(()=>staffNames.value.some(p=>!p.owner))
-const describe=(t:PersonalItem)=>repeatWords(t.day,t.repeat)
+const describe=(t:PersonalItem)=>repeatWords(t.day,t.repeat,t.end)
 const shown=computed(()=>items.value.find(t=>t.id===editing.value?.id)??editing.value)
 /** 行から: 今ある1件は詳細、無ければ新しく登録 */
 function open(t?:PersonalItem){
@@ -56,7 +56,11 @@ async function copy(t:PersonalItem) {
 const sheet=ref<''|'day'|'log'|'end'>('')
 const SHEET={day:'日付を変える',log:'記録',end:'終わらせる'}
 const quick=computed(()=>[{label:'今日',day:today.value},{label:'明日',day:dayPlus(today.value,1)}])
-async function move(t:PersonalItem,day:string){ if(day!==t.day) await save({op:'edit',text:t.text,day,repeat:t.repeat},t); sheet.value='' }
+async function move(t:PersonalItem,day:string){
+  if(t.end && day>t.end) error.value=`終わる日（${t.end.replaceAll('-','/')}）より後にはできません。期間は「編集」で変えられます`
+  else if(day!==t.day) await save({op:'edit',text:t.text,day,repeat:t.repeat},t)
+  sheet.value=''
+}
 const logs=computed(()=>[...(shown.value?.completed??[])].sort().reverse())
 const dock=computed(()=>{
   const t=shown.value
@@ -77,7 +81,7 @@ defineExpose({ready,tried,failed,load,busy,error,saveError,items,active,today,sc
 <template>
   <WorkPage
     v-if="ready && panel && shown" icon="user" kind="自分のみ" :title="shown.text" :done="done(shown)"
-    :rows="[{k:shown.repeat==='once'?'日付':'繰り返し',v:describe(shown)},{k:'見える人',v:'自分だけ（非公開）'}]" :tiles="dock.tiles" :groups="dock.groups" @close="close"
+    :rows="[{k:shown.repeat!=='once'?'繰り返し':shown.end?'期間':'日付',v:describe(shown)},{k:'見える人',v:'自分だけ（非公開）'}]" :tiles="dock.tiles" :groups="dock.groups" @close="close"
   >
     <p v-if="error" role="alert">{{ error }}</p>
     <TaskFiles :id="shown.id" of="personal" :editable="!(shown.repeat==='once' && shown.completed.length)" />

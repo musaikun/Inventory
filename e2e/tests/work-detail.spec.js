@@ -5,7 +5,7 @@ import { api, newStaff } from './core/client.js'
 
 test.use({ viewport: { width: 360, height: 640 } })
 
-test('詳細の帯: 外を触っても閉じない・引き上げ・書く間は隠れる・戻るは1枚ずつ', async ({ page }) => {
+test('詳細の帯: 初めから全部出す・外を触っても閉じない・全部しまう・書く間は隠れる・戻るは1枚ずつ', async ({ page }) => {
   acceptDialogs(page)
   await page.goto('/')
   await registerStore(page, '詳細の店')
@@ -16,15 +16,18 @@ test('詳細の帯: 外を触っても閉じない・引き上げ・書く間は
   await page.locator('.ht-nm', { hasText: '牛乳の発注' }).first().tap()
   const wp = page.locator('.wp').last(), grip = wp.locator('.wd-grip'), copy = wp.locator('[data-k=copy]')
   await expect(wp.locator('[data-k=edit]')).toBeInViewport({ ratio: 1 })
-  await expect(copy).not.toBeInViewport()
-  await grip.tap()
   await expect(copy).toBeInViewport({ ratio: 1 })
   expect(await wp.locator('.wp-body').evaluate(b => { b.scrollTop = b.scrollHeight; const f = b.querySelector('.task-files').getBoundingClientRect(); b.scrollTop = 0; return f.bottom }), '中身の終わりまで、帯の上に送れる').toBeLessThanOrEqual(await wp.locator('.wd').evaluate(d => d.getBoundingClientRect().top))
   await wp.locator('h2').tap()
   await expect(copy, '外を触っても開いたまま').toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.wp *')].every(e => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= -1 && r.right <= innerWidth + 1) })), '横にはみ出さない').toBe(true)
   await grip.tap()
+  await expect(wp.locator('[data-k=done]'), 'ボタンは全部しまう').not.toBeInViewport({ ratio: .5 })
   await expect(copy).not.toBeInViewport()
+  await expect(grip).toBeInViewport({ ratio: 1 })
+  await expect(wp.locator('.wd-back')).toBeInViewport({ ratio: 1 })
+  await grip.tap()
+  await expect(copy).toBeInViewport({ ratio: 1 })
 
   await wp.locator('[data-k=memo]').tap()
   await expect(wp.getByLabel('メモに追記')).toBeFocused()
@@ -33,7 +36,6 @@ test('詳細の帯: 外を触っても閉じない・引き上げ・書く間は
   await expect(wp.locator('[data-k=edit]')).toBeInViewport({ ratio: 1 })
 
   // お気に入りに入れて、シートを閉じても詳細に残る。編集の上からの戻るは1枚ずつ
-  await grip.tap()
   await wp.locator('[data-k=fav]').tap()
   await page.getByRole('button', { name: /お気に入りに入れる/ }).tap()
   await expect(wp.locator('[data-k=fav]')).toContainText('登録済み')

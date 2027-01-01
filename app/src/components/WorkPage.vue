@@ -18,7 +18,7 @@ const props = withDefaults(defineProps<{
 }>(), { label: '', count: '', done: false, rows: () => [], groups: () => [], layer: undefined })
 const emit = defineEmits<{ close: [] }>()
 const slots = useSlots()
-const under = ref(0)   // 引き上げた帯に隠れる分。下まで送れるように余白を足す
+const under = ref(0)   // 開いた帯に隠れる分。下まで送れるように余白を足す
 useEscapeKey(() => emit('close'), { key: () => props.layer ?? '' })
 </script>
 
@@ -35,7 +35,7 @@ useEscapeKey(() => emit('close'), { key: () => props.layer ?? '' })
         <slot />
       </div>
     </div>
-    <WorkDock :tiles="tiles" :groups="groups" @back="emit('close')" @more="under = $event"><slot name="add" /></WorkDock>
+    <WorkDock :tiles="tiles" :groups="groups" @back="emit('close')" @cover="under = $event"><slot name="add" /></WorkDock>
   </div>
   </Teleport>
 </template>

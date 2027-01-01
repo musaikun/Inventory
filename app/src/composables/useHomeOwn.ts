@@ -21,12 +21,12 @@ export function useHomeOwn(o: {
 }) {
   const mineRow = (p: Mine, t: PersonalItem): OwnRow => {
     const repeat = t.repeat !== 'once', done = p.done(t)
-    return { key: `my:${t.id}`, id: t.id, src: 'mine', title: t.text, time: '', who: 'me', late: !done && !repeat && t.day < o.today.value, done, repeat, markable: true,
-      sub: join(o.split() ? '非公開' : '', repeat || t.day !== p.today ? p.describe(t) : '') }
+    return { key: `my:${t.id}`, id: t.id, src: 'mine', title: t.text, time: '', who: 'me', late: !done && !repeat && (t.end || t.day) < o.today.value, done, repeat, markable: true,
+      sub: join(o.split() ? '非公開' : '', repeat || t.end || t.day !== p.today ? p.describe(t) : '') }
   }
   const teamRow = (t: GroupItem): OwnRow => ({
     key: `team:${t.id}`, id: t.id, src: 'team', title: t.text, time: '', who: t.mine ? 'me' : 'others', late: t.percent < 100 && t.day < o.today.value, done: t.percent === 100, repeat: !!t.rule, markable: !!t.mine && !t.mine.done,
-    sub: join(`全員完了 ${t.percent}%`, t.day === o.today.value ? '' : `${md(t.day)}まで`, t.mine?.done && t.percent < 100 ? '自分は完了' : ''),
+    sub: join(`全員完了 ${t.percent}%`, t.start ? `${md(t.start)}〜${md(t.day)}` : t.day === o.today.value ? '' : `${md(t.day)}まで`, t.mine?.done && t.percent < 100 ? '自分は完了' : ''),
   })
   const rows = computed((): OwnRow[] => {
     const p = o.personal.value, g = o.groups.value

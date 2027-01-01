@@ -1,7 +1,7 @@
 // 全員完了の繰り返し（UX-001・migration 0069）。決まりだけを持ち、各回の行は誰かが付けた・取り下げたときに作る。
 // 停止・退職した人は、まだ行を作っていない回の対象から外れる
 import { frequency } from '../../shared/monthRules.js'
-import { groupOn, type GroupSpan } from '../../shared/groupRepeat.js'
+import { groupEnded, groupOn, type GroupSpan } from '../../shared/groupRepeat.js'
 import { utcDateKey, jstDateKey } from '../../shared/dateKey.js'
 import { getField } from './unknownField.js'
 import { loadClosed } from './storeClosed.js'
@@ -33,21 +33,21 @@ export async function activeIds(db: D1Database, code: string): Promise<Set<strin
 }
 
 /** 対象者がすべて使える人のときだけ、決まりを作る */
-export async function createRule(db: D1Database, code: string, actor: string, f: { text: string, day: string, repeat: string, ids: string[] }, nowMs = Date.now()): Promise<string | null> {
+export async function createRule(db: D1Database, code: string, actor: string, f: { text: string, day: string, repeat: string, end: string | null, ids: string[] }, nowMs = Date.now()): Promise<string | null> {
   if (f.day < jstDateKey(nowMs)) return null
   const active = await activeIds(db, code)
   if (!f.ids.every(id => active.has(id))) return null
   const id = crypto.randomUUID()
-  const r = await db.prepare(`INSERT INTO group_rules(shop_code,id,creator,body,start_day,frequency,members_json)
-    SELECT ?,?,?,?,?,?,? WHERE (SELECT count(*) FROM group_rules WHERE shop_code=? AND end_day IS NULL)<${RULES_MAX}`)
-    .bind(code, id, actor, f.text, f.day, f.repeat, JSON.stringify(f.ids), code).run()
+  const r = await db.prepare(`INSERT INTO group_rules(shop_code,id,creator,body,start_day,frequency,members_json,end_day)
+    SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM group_rules WHERE shop_code=? AND (end_day IS NULL OR end_day>=?))<${RULES_MAX}`)
+    .bind(code, id, actor, f.text, f.day, f.repeat, JSON.stringify(f.ids), f.end, code, jstDateKey(nowMs)).run()
   return r.meta.changes ? id : null
 }
 
 /** 対象者を変える・繰り返しを終える。次に行を作る回から効く（もう付け始めた回はそのまま） */
 export async function changeRule(db: D1Database, code: string, rule: Rule, input: unknown, nowMs = Date.now()): Promise<boolean | null> {
-  const key = 'WHERE shop_code=? AND id=? AND revision=? AND end_day IS NULL', args = [code, rule.id, getField(input, 'version')]
-  if (args[2] !== rule.version) return false
+  const key = 'WHERE shop_code=? AND id=? AND revision=?', args = [code, rule.id, getField(input, 'version')]
+  if (args[2] !== rule.version || groupEnded(rule, jstDateKey(nowMs))) return false
   if (getField(input, 'op') === 'end') {
     const end = utcDateKey(Date.parse(jstDateKey(nowMs)) - DAY)
     return !!(await db.prepare(`UPDATE group_rules SET end_day=?,revision=revision+1 ${key}`).bind(end, ...args).run()).meta.changes

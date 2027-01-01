@@ -83,6 +83,8 @@ export function tasksOn(date: string): Task[] {
 export function eventsOn(date: string): Task[] {
   return _data.list.filter(t => _alive(t) && isEvent(t) && t.date && t.date <= date && date <= (t.deadline && t.deadline > t.date ? t.deadline : t.date)).sort(_byTime)
 }
+/** 何日かにわたるやること（日付〜終わる日。進行中は別に出す） */
+export const periodTasks = computed(() => _data.list.filter(t => _todo(t) && !t.progress && !!t.date && !!t.deadline && t.deadline > t.date))
 /** イベントすべて（月のカレンダーの線） */
 export const aliveEvents = computed(() => _data.list.filter(t => _alive(t) && isEvent(t) && t.date))
 

@@ -76,7 +76,7 @@ const cells = computed(() => {
 })
 const rowsN = computed(() => cells.value[0]?.rows ?? 5)
 // 週ごとの線（行の中の列の範囲）。イベントを上、進行中を下に分けて段を決める
-const SPAN_RANK: Record<string, number> = { over: 0, stale: 1, doing: 2, wait: 3 }
+const SPAN_RANK: Record<string, number> = { over: 0, stale: 1, doing: 2, wait: 3, task: 4 }
 // 空いている一番上の段へ。cap 段に入らなければ最後の段を「ほか〇件」にして、件数が変わる日で区切る
 function fitLanes<T extends { id: string, a: number, b: number }>(items: readonly T[], max: number) {
   const fit = (cap: number) => {
@@ -146,9 +146,9 @@ useLayerWhile(() => moreOpen.value, () => { moreOpen.value = null })
 const moreLabel = (m: { ev: boolean, a: number, b: number, items: readonly unknown[] }) => (m.ev ? (m.b > m.a ? `ほか${m.items.length}件のイベント` : `ほか${m.items.length}件`) : `ほか${m.items.length}件`)
 function pickMore(id: string) { moreOpen.value = null; emit('span', id) }
 const range = (s: Span) => (s.start === s.end ? md(s.start) : `${md(s.start)}〜${md(s.end)}`)
-const SPAN_LABEL: Record<string, string> = { doing: '進行中', wait: '待ち', stale: '止まっている', over: '締め切り過ぎ', event: 'イベント' }
+const SPAN_LABEL: Record<string, string> = { doing: '進行中', wait: '待ち', stale: '止まっている', over: '締め切り過ぎ', task: 'タスク', event: 'イベント' }
 const hasEvent = computed(() => props.spans.some(s => s.state === 'event'))
-const hasProg = computed(() => props.spans.some(s => s.state !== 'event'))
+const hasTask = computed(() => props.spans.some(s => s.state === 'task')), hasProg = computed(() => props.spans.some(s => s.state !== 'event' && s.state !== 'task'))
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 // 月は上下で送る（User決定 2026-11-28）。
 // 上へ払う＝次の月、下へ払う＝前の月。マスが多くて中がスクロールする月は、端まで来てから払ったときだけ送る
@@ -224,7 +224,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
         </button>
       </section>
     </div>
-    <div class="jm-leg"><span><i class="y"></i>全部済み</span><span><i class="p"></i>一部</span><span><i class="x"></i>やり残し</span><span><i class="f"></i>予定あり</span><span v-if="hasProg"><i class="pg"></i>進行中</span><span v-if="hasEvent"><i class="ev"></i>イベント</span></div>
+    <div class="jm-leg"><span><i class="y"></i>全部済み</span><span><i class="p"></i>一部</span><span><i class="x"></i>やり残し</span><span><i class="f"></i>予定あり</span><span v-if="hasProg"><i class="pg"></i>進行中</span><span v-if="hasTask"><i class="tk"></i>期間のあるタスク</span><span v-if="hasEvent"><i class="ev"></i>イベント</span></div>
   </div>
 </template>
 
@@ -254,7 +254,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 .jm-c .lanes { flex: none; }
 .jm-span { align-self: start; z-index: 1; height: 14px; margin-left: 2px; margin-right: 2px; padding: 0 5px; border: none; border-radius: 5px; font: inherit; font-size: 9.5px; font-weight: 800; line-height: 14px; color: #fff;
   text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; min-width: 0; }
-.jm-span.doing { background: #3b82f6; } .jm-span.wait { background: #64748b; } .jm-span.stale { background: #d97706; } .jm-span.over { background: #dc2626; }
+.jm-span.doing { background: #3b82f6; } .jm-span.wait { background: #64748b; } .jm-span.stale { background: #d97706; } .jm-span.over { background: #dc2626; } .jm-span.task { background: #0f766e; }
 .jm-span.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
 .jm-span.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
 .jm-span.fut { opacity: .55; }
@@ -292,7 +292,8 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 .jm-leg { display: flex; justify-content: center; gap: 14px; padding: 7px 10px; border-top: 1px solid #e3ecef; font-size: 10.5px; font-weight: 700; color: var(--text-muted); }
 .jm-leg span { display: flex; align-items: center; gap: 4px; }
 .jm-leg i { width: 16px; height: 5px; border-radius: 3px; }
-.jm-leg i.pg { height: 8px; background: #3b82f6; border-radius: 3px; }
+.jm-leg i.pg, .jm-leg i.tk { height: 8px; background: #3b82f6; border-radius: 3px; }
+.jm-leg i.tk { background: #0f766e; }
 .jm-leg i.ev { height: 0; border-top: 1.5px solid #c2410c; border-radius: 0; }
 .jm-leg { flex-wrap: wrap; row-gap: 3px; }
 .jm-leg i.y { background: #22a55a; } .jm-leg i.p { background: #e89b0c; } .jm-leg i.x { background: #dc3b3b; } .jm-leg i.f { background: #3b82f6; }

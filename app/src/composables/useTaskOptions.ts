@@ -1,15 +1,20 @@
 // 登録・編集の「必要なら」のボタンと、登録できない理由。種類と、付けたチェック表で決まる。画面は TaskAddSheet.vue
 import { computed } from 'vue'
 import { timeWords } from '../../../shared/taskTime.js'
-import { extendedTasks, ownFiles, routineOptions, taskOptions } from './taskFeatures.js'
+import { extendedTasks, ownFiles, routineEnd, routineOptions, taskOptions, workPeriods } from './taskFeatures.js'
 import { staffNames, isAdmin } from './useAuth.js'
 import type { DockTile } from './workDock.js'
 import type { TaskForm } from './taskFormState'
 
 export type PanelKey = 'time' | 'memo' | 'repeat' | 'from' | 'end' | 'more'
-interface Deps { f: TaskForm, today: string, editing: boolean, locked: boolean, groupRepeat: () => boolean, repeatLabel: () => string, dayLabel: (day: string) => string }
+interface Deps { f: TaskForm, today: string, editing: boolean, locked: boolean
+  /** 開いたとき、その日の1回きりのチェック表だった（期間は持てない） */
+  oneDay: boolean
+  /** 繰り返しの終わる日を変えられる（登録・作った人・管理者） */
+  endable: boolean
+  groupRepeat: () => boolean, repeatLabel: () => string, dayLabel: (day: string) => string }
 
-export function useTaskOptions({ f, today, editing, locked, groupRepeat, repeatLabel, dayLabel }: Deps) {
+export function useTaskOptions({ f, today, editing, locked, oneDay, endable, groupRepeat, repeatLabel, dayLabel }: Deps) {
   const k = f.kind
   const team = computed(() => staffNames.value.some(p => !p.owner))
   /** 業務1件として保存する（完了の通知・「から」・見せる人・メモを持てる） */
@@ -27,14 +32,20 @@ export function useTaskOptions({ f, today, editing, locked, groupRepeat, repeatL
     more.value.admins && f.adminsOnly.value && '管理者だけ', more.value.carry && f.carryOver.value && '持ち越す',
   ].filter(Boolean).join('・')
   const timeText = () => (k.value === 'repeat' ? f.times.value.join('・') : timeWords(f.time.value, f.endTime.value, meaning.value ? f.timeMode.value : null) ?? '')
+  /** 終わる日を持てるか（進行中は「いつまで」の欄・いつかは日付が無いので持たない） */
+  function ends(): boolean {
+    if (k.value === 'repeat') return routineEnd.value && endable && !f.onlyDate.value && !f.fromDate.value
+    if (k.value === 'own' || k.value === 'group') return workPeriods.value
+    return k.value === 'event' || (k.value === 'task' && !oneDay && !!f.day.value)
+  }
   /** その種類で出すボタンか */
   const shown = (p: PanelKey): boolean => {
     const task = k.value === 'task'
     if (p === 'time') return (task && !!f.day.value) || k.value === 'repeat'
     if (p === 'memo') return single.value || k.value === 'event'
     if (p === 'repeat') return !locked && (k.value === 'own' || (k.value === 'group' && groupRepeat()))
-    if (p === 'from') return k.value === 'repeat' && (!editing || f.day.value > today)
-    return p === 'end' ? k.value === 'event' : Object.values(more.value).some(Boolean)
+    if (p === 'from') return k.value === 'progress' || (k.value === 'repeat' && (!editing || f.day.value > today))
+    return p === 'end' ? ends() : Object.values(more.value).some(Boolean)
   }
   const TILES: readonly [PanelKey, string, string, () => string][] = [
     ['time', '時刻', 'timer', timeText], ['end', '終わる日', 'calendar', () => f.deadline.value && dayLabel(f.deadline.value)],

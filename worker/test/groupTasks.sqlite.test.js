@@ -26,6 +26,14 @@ it('全員が完了したときだけ100%。本人以外の時刻・IDは管理�
   expect((await run(a,{...mark,version:1,done:false})).ok).toBe(true)
   expect((await run(b)).groups[0].percent).toBe(50)
 })
+it('期間: 日付が始まり、終わる日が期限になる。逆の日付は断る',async()=>{
+  const run=setup()
+  expect((await run(owner,{...add,end:'2026-12-22'}))._status).toBe(400)
+  await run(owner,{...add,end:'2026-12-25'})
+  const r=await run(owner)
+  expect(r.periods).toBe(true)
+  expect(r.groups[0]).toMatchObject({start:'2026-12-23',day:'2026-12-25'})
+})
 it('対象外・代理操作・未認証を拒否。取り下げ後に古い画面からは更新できない',async()=>{
   const run=setup(),{id}=await run(owner,add)
   const mark={actor:'a',op:'mark',id,done:true,version:0}

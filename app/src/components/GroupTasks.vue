@@ -7,6 +7,8 @@ import TaskFiles from './TaskFiles.vue'
 import WorkPage from './WorkPage.vue'
 import WorkSheet from './WorkSheet.vue'
 import {workDock} from '../composables/workDock.js'
+import {groupEnded} from '../../../shared/groupRepeat.js'
+import {localDateKey} from '../utils/localDate.js'
 import {repeatWords} from '../services/repeatWords.js'
 
 const shownId=ref('')
@@ -16,7 +18,7 @@ defineExpose({show,ready,tried,failed,load,busy,error,saveError,items,repeats,to
 const shown=computed(()=>items.value.find(t=>t.id===shownId.value))
 const rule=computed(()=>rules.value.find(r=>r.id===shown.value?.rule))
 // 添付を変えられるのは、作った人と管理者（作った人かどうかは Worker が返す）
-const filesEditable=computed(()=>!!shown.value&&(shown.value.rule?!!rule.value?.editable&&!rule.value.end:shown.value.percent<100))
+const filesEditable=computed(()=>!!shown.value&&(shown.value.rule?!!rule.value?.editable&&!groupEnded(rule.value,localDateKey()):shown.value.percent<100))
 const name=(id:string)=>staffNames.value.find(p=>p.id===id)?.name||'在籍なし'
 /** 自分の分の付け外し。保存できたら true */
 async function toggle(t:GroupItem){
@@ -41,13 +43,13 @@ const dock=computed(()=>{
   if(!t) return workDock({})
   return workDock({
     done:{label:mine?.done?'自分の分を戻す':'自分の分を済み',pressed:!!mine?.done,run:mine&&!busy.value?()=>toggle(t):undefined},
-    repeat:{sub:rule.value?repeatWords(rule.value.start,rule.value.repeat):'',on:!!rule.value},
+    repeat:{sub:rule.value?repeatWords(rule.value.start,rule.value.repeat,rule.value.end):'',on:!!rule.value},
     end:{run:isAdmin.value&&t.members&&t.percent<100?()=>{ending.value=true}:undefined},
   })
 })
 const rows=computed(()=>{
   const t=shown.value,r=rule.value
-  return t?[{k:r?'繰り返し':'日付',v:r?repeatWords(r.start,r.repeat):t.day.replaceAll('-','/')+' まで'},...(r?[{k:'この回',v:t.day.replaceAll('-','/')}]:[]),{k:'進み具合',v:`全員完了 ${t.percent}%`}]:[]
+  return t?[{k:r?'繰り返し':t.start?'期間':'日付',v:r?repeatWords(r.start,r.repeat,r.end):t.start?repeatWords(t.start,'once',t.day):t.day.replaceAll('-','/')+' まで'},...(r?[{k:'この回',v:t.day.replaceAll('-','/')}]:[]),{k:'進み具合',v:`全員完了 ${t.percent}%`}]:[]
 })
 </script>
 <template>

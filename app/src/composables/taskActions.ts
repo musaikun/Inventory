@@ -21,7 +21,7 @@ export const canMoveDay = (t: Task): boolean => _plain(t) && !t.progress && canE
 export function moveDay(t: Task, day: string): string {
   const { date, dueTime, endTime, timeMode } = t
   if (day === date) return ''
-  if (day && t.deadline && day > t.deadline) return `締め切り（${dayWords(localDateKey(), t.deadline)}）より後にはできません`
+  if (day && t.deadline && day > t.deadline) return `終わる日（${dayWords(localDateKey(), t.deadline)}）より後にはできません。期間は「編集」で変えられます`
   if (!canMoveDay(t) || !editTask(t.id, { date: day })) return '日付を変えられませんでした'
   offerUndoBar(`${dayWords(localDateKey(), day)}にしました`, () => editTask(t.id, { date, dueTime, endTime, timeMode }))
   return ''

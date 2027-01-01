@@ -42,6 +42,12 @@ describe('タスク・進行中を直す', () => {
     await click(btn('未定', group('いつまで'))); await click(go())
     expect([taskById(t.id).deadline ?? null, taskById(t.id).progress]).toEqual([null, 'doing'])
   })
+  it('期間のあるタスクは、進行中にせず期間のまま直す', async () => {
+    const { addTask, taskById } = await T(), t = addTask(key(0), '床の張り替え', null, null, { deadline: key(2) })
+    await mount({ editTaskOf: { ...t } }); expect(title()).toBe('タスクを編集')
+    await click(tile('終わる日')); await pickDay('終わる日', key(4)); await click(go())
+    expect([taskById(t.id).deadline, taskById(t.id).progress ?? null]).toEqual([key(4), null])
+  })
   it('今の担当（全員・一覧にいない人）をその言葉で出す', async () => {
     (await import('../composables/useAuth.js')).staffNames.value = [{ id: 's1', name: '佐藤' }]
     const { addTask, taskById } = await T(), t = addTask('2099-01-05', '倉庫の確認', { mode: 'all' })

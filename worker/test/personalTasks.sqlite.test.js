@@ -44,6 +44,21 @@ it('週ごとに実施を管理し同じ版は二重更新できない。履歴�
   expect((await call({...await current(),op:'remove'})).ok).toBe(true)
   expect((await call()).personal).toEqual([])
 })
+it('終わる日: 始まりより前は断る。送ってこない古い端末では残り、繰り返しは終わる日の後に付けられない',async()=>{
+  const {call}=setup()
+  expect((await call({...data,end:'2026-12-22'}))._status).toBe(400)
+  await call({...data,repeat:'daily',end:'2026-12-25'})
+  const current=async()=>{ const r=await call(); expect(r.periods).toBe(true); return {...r.personal[0],actor:'a'} }
+  const t=await current()
+  expect(t.end).toBe('2026-12-25')
+  expect((await call({...t,op:'mark',done:true,on:'2026-12-26'}))._status).toBe(400)
+  expect((await call({...t,op:'mark',done:true,on:'2026-12-25'})).ok).toBe(true)
+  const {end:_,...old}=await current()
+  expect((await call({...old,op:'edit',text:'復習'})).ok).toBe(true)
+  expect(await current()).toMatchObject({text:'復習',end:'2026-12-25'})
+  expect((await call({...await current(),op:'edit',end:null})).ok).toBe(true)
+  expect((await current()).end).toBeNull()
+})
 it('本人のトークンからIDを確定。応答をキャッシュさせない',async()=>{
   const {h}=setup()
   const token=h.seedToken(code)

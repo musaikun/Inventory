@@ -39,7 +39,7 @@ export function asChecklist(v: unknown): ChecklistLike | null {
   return {
     id: v.id, name: v.name, items: textItems(v.items), repeat: str(v.repeat), repeatDays: v.repeatDays, startDate: str(v.startDate),
     dueTimes: Array.isArray(v.dueTimes) ? v.dueTimes.map(strOrNull).map(x => x ?? null) : undefined,
-    assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), assigneeName: strOrNull(v.assigneeName), paused: v.paused === true, carryFrom: strOrNull(v.carryFrom), endDate: strOrNull(v.endDate),
+    assign: str(v.assign), assigneeId: strOrNull(v.assigneeId), assigneeName: strOrNull(v.assigneeName), paused: v.paused === true, createdById: strOrNull(v.createdById), carryFrom: strOrNull(v.carryFrom), endDate: strOrNull(v.endDate),
   }
 }
 
@@ -53,7 +53,7 @@ export function asTask(v: unknown): TaskLike | null {
 
 export function asOwn(v: unknown): OwnLike | null {
   if (!isRecord(v) || typeof v.text !== 'string' || typeof v.day !== 'string' || !frequency(v.repeat)) return null
-  return { text: v.text, day: v.day, repeat: v.repeat, locked: Array.isArray(v.completed) && v.completed.length > 0 }
+  return { text: v.text, day: v.day, repeat: v.repeat, end: strOrNull(v.end), locked: Array.isArray(v.completed) && v.completed.length > 0 }
 }
 
 export function asDraft(v: unknown): FormDraft | null {

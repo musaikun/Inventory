@@ -468,18 +468,6 @@ export interface OAuthTokenRow {
   revoked_at: string | null
 }
 
-/** 個人用業務（0060）。共有タスクや店舗の履歴には含めない。 */
-export interface PersonalTaskRow {
-  shop_code:string
-  actor_id:string
-  id:string
-  body:string
-  start_day:string
-  frequency:import('../../shared/monthRules.js').Frequency
-  completed_json:string
-  updated_at:string
-}
-
 /** notices（0065）。店のお知らせ */
 export interface NoticeRow {
   id: string
@@ -488,13 +476,4 @@ export interface NoticeRow {
   created_by: string
   created_by_id: string
   created_at: string
-}
-export interface GroupTaskRow {
-  id:string
-  actor_id:string
-  body:string
-  due_day:string
-  done_at:string|null
-  revision:number
-  rule_id:string|null
 }

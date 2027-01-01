@@ -74,7 +74,7 @@ describe('長押しのメニュー', () => {
     expect([all, prog, secret].map(canRepeat)).toEqual([false, false, false])
     expect([past, prog].map(canMoveDay)).toEqual([true, false])
     updateProgress(past.id, { deadline: '2026-12-28' })
-    expect(moveDay(taskById(past.id), '2026-12-29')).toContain('締め切り（今日）')
+    expect(moveDay(taskById(past.id), '2026-12-29')).toContain('終わる日（今日）')
     expect(taskById(past.id).date).toBe('2026-12-20')
   })
   it('削除も元に戻せる。長押しの指を離した click では何も押さない', async () => {

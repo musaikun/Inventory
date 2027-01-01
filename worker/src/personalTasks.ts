@@ -1,7 +1,7 @@
 import {frequency,personalOn} from '../../shared/monthRules.js'
 import { utcDateKey } from '../../shared/dateKey.js'
 import type { AuthCtx } from './staffHandler.js'
-import type { PersonalTaskRow } from './d1Rows.js'
+import type { PersonalTaskRow } from './ownWorkRows.js'
 import { getField } from './unknownField.js'
 import { serverUpdatedAt } from './taskPatch.js'
 import { resultResponse } from './httpResponse.js'
@@ -10,11 +10,14 @@ const bad = () => ({_status:400,error:'個人タスクの入力を確認して�
 const stale = () => ({_status:409,error:'内容が変わりました。再読み込みしてください'})
 const validDay = (s:unknown):s is string => typeof s==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s) &&
   Number.isFinite(Date.parse(s)) && utcDateKey(s)===s
-function fields(input:unknown) {
+// was: 直す前の終わる日。送ってこない古い端末では、始まりより前にならない限りそのまま
+function fields(input:unknown,was:string|null=null) {
   const text=getField(input,'text'), day=getField(input,'day'), repeat=getField(input,'repeat')
   if (typeof text!=='string' || !text.trim() || text.length>200 || !validDay(day)) return
   if (!frequency(repeat)) return
-  return {text:text.trim(),day,repeat}
+  const sent=getField(input,'end'), end=sent===undefined ? (was && was>=day ? was : null) : sent
+  if (end!==null && (!validDay(end) || end<day)) return
+  return {text:text.trim(),day,repeat,end}
 }
 function completed(raw:string) {
   const data:unknown=JSON.parse(raw)
@@ -26,21 +29,21 @@ const key = 'shop_code=? AND actor_id=? AND id=? AND updated_at=?'
 async function list({db,code,actor}:Scope) {
   const rows=await db.prepare('SELECT * FROM personal_tasks WHERE shop_code=? AND actor_id=? ORDER BY start_day, id')
     .bind(code,actor).all<PersonalTaskRow>()
-  return {actor,personal:rows.results.map(r=>({id:r.id,text:r.body,day:r.start_day,repeat:r.frequency,
+  return {actor,periods:true,personal:rows.results.map(r=>({id:r.id,text:r.body,day:r.start_day,repeat:r.frequency,end:r.end_day,
     completed:completed(r.completed_json),version:r.updated_at}))}
 }
 async function insert({db,code,actor}:Scope,input:unknown) {
   const f=fields(input)
   if (!f) return bad()
-  const result=await db.prepare(`INSERT INTO personal_tasks(shop_code,actor_id,id,body,start_day,frequency,updated_at)
-    SELECT ?,?,?,?,?,?,? WHERE (SELECT count(*) FROM personal_tasks WHERE shop_code=? AND actor_id=?)<500`)
-    .bind(code,actor,crypto.randomUUID(),f.text,f.day,f.repeat,new Date().toISOString(),code,actor).run()
+  const result=await db.prepare(`INSERT INTO personal_tasks(shop_code,actor_id,id,body,start_day,frequency,end_day,updated_at)
+    SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM personal_tasks WHERE shop_code=? AND actor_id=?)<500`)
+    .bind(code,actor,crypto.randomUUID(),f.text,f.day,f.repeat,f.end,new Date().toISOString(),code,actor).run()
   return result.meta.changes ? {ok:true} : {_status:409,error:'個人タスクは500件までです'}
 }
 function mark(row:PersonalTaskRow,input:unknown) {
   const day=getField(input,'on'), done=getField(input,'done')
   if (!validDay(day) || day<row.start_day || typeof done!=='boolean') return
-  if (!personalOn(row.start_day,row.frequency,day)) return
+  if (!personalOn(row.start_day,row.frequency,day) || (row.end_day && day>row.end_day)) return
   const days=new Set(completed(row.completed_json))
   if (done) days.add(day)
   else days.delete(day)
@@ -60,11 +63,11 @@ async function update({db,code,actor}:Scope,input:unknown) {
     if (!json) return bad()
     stmt=db.prepare('UPDATE personal_tasks SET completed_json=?,updated_at=? WHERE '+key).bind(json,at,...args)
   } else if (op==='edit') {
-    const f=fields(input)
+    const f=fields(input,row.end_day)
     if (!f || (row.frequency==='once' && completed(row.completed_json).length)) return bad()
     if (completed(row.completed_json).length && (row.start_day!==f.day || row.frequency!==f.repeat)) return bad()
-    stmt=db.prepare('UPDATE personal_tasks SET body=?,start_day=?,frequency=?,updated_at=? WHERE '+key)
-      .bind(f.text,f.day,f.repeat,at,...args)
+    stmt=db.prepare('UPDATE personal_tasks SET body=?,start_day=?,frequency=?,end_day=?,updated_at=? WHERE '+key)
+      .bind(f.text,f.day,f.repeat,f.end,at,...args)
   } else return bad()
   return (await stmt.run()).meta.changes ? {ok:true} : stale()
 }

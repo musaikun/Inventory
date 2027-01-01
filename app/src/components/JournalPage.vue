@@ -40,7 +40,7 @@ import WorkAdd from './WorkAdd.vue'
 import { pullTemplates } from '../composables/useTemplates.js'
 import { pullChecklists, checklistsForDay, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, overdueTasks, carriedTasks, somedayTasks, pullTasks, editTask, setTaskAssign, dueProgress, toggleTask, canToggleTask, canEditTask, progressTasks, isStale } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, aliveEvents, periodTasks, overdueTasks, carriedTasks, somedayTasks, pullTasks, editTask, setTaskAssign, dueProgress, toggleTask, canToggleTask, canEditTask, progressTasks, isStale, type Task } from '../composables/useTasks.js'
 import { can, staffNames, loadStaffNames, getSessions } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -123,6 +123,9 @@ function recordsOn(d: string) {
 const stockDays = computed(() => new Set(completedStock.value.map(s => stockDateKey(s, getSnapshotBySessionId(s.id)))))
 const orderDays = computed(() => new Set(getOrders().map(o => o.date)))
 const _plain = (d: string) => tasksOn(d).filter(t => !t.progress)
+// 期間の途中の日にかかる、まだのやること（始まる日は _plain、今日は持ち越しとして出る）
+const _during = (d: string) => (d === today ? [] : periodTasks.value.filter(t => !t.doneAt && t.date < d && d <= (t.deadline ?? '')))
+const _running = (t: Task) => !t.doneAt && !!t.deadline && t.deadline > t.date && t.deadline >= today
 const _noteText = (d: string) => { const n = getNote(d); return isRecord(n) && typeof n.text === 'string' ? n.text : '' }
 
 /** 月のマス: 済み具合の帯と札（棚卸・発注・メモ。先の日は予定を点線） */
@@ -131,17 +134,17 @@ const _noteText = (d: string) => { const n = getNote(d); return isRecord(n) && t
 const {onDay,selectedWork}=useCalendarWork(dayKey)
 function dayInfo(d: string) {
   const extras=onDay(d)
-  const ts = _plain(d)
+  const ts = _plain(d).filter(t => d >= today || !_running(t))   // 期間の終わっていないものは、始めた日のやり残しにしない
   const ls = checklistsForDay(d)
   const total = ts.length + ls.length + extras.length
   const done = extras.filter(x=>x.done).length + ts.filter(t => t.doneAt).length + ls.filter(r => r.complete).length
   // 予定: まだのやること・チェック表。繰り返しも入れる（毎日のものは全部の日が青くなるので入れない・User 2026-11-08）
   const plans = d < today ? [] : [
     ...extras.filter(x=>!x.done&&!x.daily).map(x=>x.title),
-    ...ts.filter(t => !t.doneAt).map(t => t.text),
+    ...ts.filter(t => !t.doneAt && !_running(t)).map(t => t.text),   // 期間のあるものは帯で出す
     ...ls.filter(r => !r.complete && r.cl.repeat !== 'daily').map(r => r.cl.name ?? ''),
   ]
-  const planned = plans.length
+  const planned = plans.length + ts.filter(_running).length
   const st = d < today ? (!total ? '' : done === total ? 'y' : done ? 'p' : 'x')
     : total && done === total ? 'y' : planned ? 'f' : ''
   const fut = d > today
@@ -163,7 +166,7 @@ const timeline = computed(() => {
   const _live = (kind: TlLive['kind'], session: Rec | null, count: number): TlLive[] => (session && can(`${kind}.start`) ? [{ kind, session, count }] : [])
   const live = isToday ? [..._live('stock', props.activeSession, props.stockCount), ..._live('order', props.activeOrderSession, props.orderCount)] : []
   const base=buildDayTimeline({
-    date: d, today, tasks: _plain(d), lists: checklistsForDay(d), records: recordsOn(d), live,
+    date: d, today, tasks: [..._plain(d), ..._during(d)], lists: checklistsForDay(d), records: recordsOn(d), live,
     late: isToday ? overdueTasks(today) : [], carry: isToday ? carriedTasks(today) : [], progress: isToday ? dueProgress(today) : progressOn(d),
     note: _noteText(d), someday: isToday ? somedayTasks.value : [], events: eventsOn(d),
   })
@@ -210,10 +213,11 @@ function progressOn(d: string) {
   const ids = new Set(progSpans.value.filter(s => s.start <= d && d <= s.end).map(s => s.id))
   return progressTasks.value.filter(t => ids.has(t.id))
 }
-// イベントの線（始まりの日〜終わりの日）。進行中の帯より上に（User決定 2026-11-11）
+// イベントの線（始まりの日〜終わりの日）。進行中と、期間のあるやることの帯より上に（User決定 2026-11-11）
 const monthSpans = computed(() => [
   ...aliveEvents.value.map(t => ({ id: t.id, text: t.text, start: t.date, end: t.deadline && t.deadline > t.date ? t.deadline : t.date, state: 'event' })),
   ...progSpans.value,
+  ...periodTasks.value.filter(t => !t.doneAt).map(t => ({ id: t.id, text: t.text, start: t.date, end: t.deadline ?? t.date, state: (t.deadline ?? '') < today ? 'over' : 'task', future: t.date > today })),
 ])
 function openSpan(id: string) {
   works.value?.open({ type: 'task', id })

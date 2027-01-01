@@ -8,3 +8,5 @@ export interface GroupSpan { start: string, repeat: Frequency, end: string | nul
 export function groupOn(r: GroupSpan, closed: unknown, date: string): boolean {
   return (!r.end || date <= r.end) && personalOn(r.start, r.repeat, date) && !closedOn(closed, date)
 }
+/** 終わった繰り返しか（終わる日を決めてあるだけなら、その日までは続いている） */
+export const groupEnded = (r: Pick<GroupSpan, 'end'>, today: string): boolean => !!r.end && r.end < today

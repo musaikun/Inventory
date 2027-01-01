@@ -13,3 +13,5 @@ export const routinePlan=ref(false)
 export const ownFiles=ref(false)
 // 業務のリマインド（0070）
 export const reminderOk=ref(false)
+// 自分のみ・全員完了の期間（0071）
+export const workPeriods=ref(false)

@@ -45,6 +45,8 @@ type Span = { key: string, from: number, to: number, pauses: { from: number, to:
 const _who = (t: TlTask): string => (t.assign === 'person' ? t.assigneeName || '' : '')
 const _sub = (...parts: unknown[]): string => parts.filter(Boolean).join(' ・ ')
 const _dayState = (d: Day, done: unknown): string => (done ? 'done' : d.past ? 'missed' : d.future ? 'plan' : 'todo')
+/** 期間「1/1〜1/5」。始まりが無い・同じ日なら「期限 1/5」 */
+const _until = (t: TlTask): string => (!t.deadline ? '' : t.date && t.deadline > t.date ? `${_md(t.date)}〜${_md(t.deadline)}` : `期限 ${_md(t.deadline)}`)
 const _waiting = (t: TlTask): string => (t.progress === 'waiting' ? `待ち${t.waitNote ? `・${t.waitNote}` : ''}` : '')
 
 /** やること: 前の日から残っている・持ち越し・進行中・その日のもの */
@@ -54,11 +56,11 @@ function _taskRows(d: Day, { late, carry, progress, tasks }: { late: readonly Tl
   const ref = (t: TlTask): TlRef => ({ type: 'task', task: t })
   return [
     ...late.map(t => ({ key: t.id, time: '', kind: '本日', title: t.text, sub: [`${_md(t.date)}から`, _who(t)].filter(Boolean).join(' ・ '), state: 'missed', note: t.note || '', ref: ref(t) })),
-    ...carry.map(t => ({ key: t.id, time: '', kind: '本日', title: t.text, sub: [`期限 ${_md(t.deadline)}`, _who(t)].filter(Boolean).join(' ・ '), state: 'todo', note: t.note || '', ref: ref(t) })),
+    ...carry.map(t => ({ key: t.id, time: '', kind: '本日', title: t.text, sub: [_until(t), _who(t)].filter(Boolean).join(' ・ '), state: 'todo', note: t.note || '', ref: ref(t) })),
     ...progress.map(t => ({ key: t.id, time: '', kind: '進行中', title: t.text, sub: _sub(_waiting(t), t.lastNote?.body || '', _who(t)), state: 'live', ref: { type: 'progress', task: t } satisfies TlRef })),
     ...tasks.map(t => {
-      const sub = t.doneAt ? [t.doneBy, _hm(t.doneAt)].filter(Boolean).join(' ') : _sub(t.deadline ? `期限 ${_md(t.deadline)}` : '', _who(t))
-      return { key: t.id, time: t.dueTime || '', kind: _tk(t), title: t.text, sub, state: _dayState(d, t.doneAt), note: t.note || '', ref: ref(t) }
+      const sub = t.doneAt ? [t.doneBy, _hm(t.doneAt)].filter(Boolean).join(' ') : _sub(_until(t), _who(t))
+      return { key: t.id, time: t.dueTime || '', kind: _tk(t), title: t.text, sub, state: !t.doneAt && d.past && (t.deadline ?? '') >= d.today ? 'todo' : _dayState(d, t.doneAt), note: t.note || '', ref: ref(t) }
     }),
   ]
 }

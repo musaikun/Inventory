@@ -68,16 +68,20 @@ describe('業務の詳細の帯', () => {
     expect(T.taskById(t.id).progress ?? null).toBeNull()
     expect(sheet()).toBeNull()
   })
-  it('帯の外を触っても閉じない。矢印で引き上げると残りを押せる', async () => {
+  it('帯は初めから全部出ていて、外を触っても閉じない。矢印で全部しまい、もう一度で出す', async () => {
     await mount()
     const T = await import('../composables/useTasks.js')
     await open({ type: 'task', id: T.addTask(today, 'ゴミ出し').id })
     const up = () => top().querySelector('.wd').classList.contains('up')
-    expect(up()).toBe(false)
-    await click(top().querySelector('.wd-grip'))
     expect(up()).toBe(true)
+    expect(top().querySelectorAll('.wd-ex [data-k]')).toHaveLength(12)
     await click(top().querySelector('.wp-body'))
     expect(pages()).toHaveLength(1)
+    expect(up()).toBe(true)
+    await click(top().querySelector('.wd-grip'))
+    expect(up()).toBe(false)
+    expect(top().querySelector('.wd-ex').inert || top().querySelector('.wd-ex').hasAttribute('inert')).toBe(true)
+    await click(top().querySelector('.wd-grip'))
     expect(up()).toBe(true)
   })
   it('済みにすると同じボタンで戻せる。進行中は子タスクが残っていれば確かめる', async () => {

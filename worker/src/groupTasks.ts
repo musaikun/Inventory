@@ -2,7 +2,7 @@ import { utcDateKey, jstDateKey } from '../../shared/dateKey.js'
 import { frequency } from '../../shared/monthRules.js'
 import { groupOn } from '../../shared/groupRepeat.js'
 import { ctxCan, type AuthCtx } from './staffHandler.js'
-import type { GroupTaskRow } from './d1Rows.js'
+import type { GroupTaskRow } from './ownWorkRows.js'
 import { getField } from './unknownField.js'
 import { loadClosed } from './storeClosed.js'
 import { activeIds, changeRule, createRule, ensureOccurrence, loadRule, loadRules, type Rule } from './groupRules.js'
@@ -19,7 +19,7 @@ function summary(rows:GroupTaskRow[],{actor,ctx}:Scope) {
   const mine=rows.find(r=>r.actor_id===actor)
   const count=rows.filter(r=>r.done_at).length
   const members:Member[]|undefined=ctx.isAdmin ? rows.map(r=>({id:r.actor_id,at:r.done_at})) : undefined
-  return {id:first.id,text:first.body,day:first.due_day,percent:Math.floor(count*100/rows.length),
+  return {id:first.id,text:first.body,day:first.due_day,...(first.start_day ? {start:first.start_day} : {}),percent:Math.floor(count*100/rows.length),
     mine:mine ? {done:!!mine.done_at,version:mine.revision} : null,...(members ? {members} : {}),...(first.rule_id ? {rule:first.rule_id} : {})}
 }
 // 決まりを変えられるのは作った人と管理者
@@ -34,7 +34,7 @@ function waiting(rule:Rule,day:string,active:Set<string>,{actor,ctx}:Scope) {
 async function list(scope:Scope,days:number) {
   const {db,actor,code,ctx}=scope
   const now=Date.now(),today=jstDateKey(now)
-  const rows=await db.prepare(`SELECT g.id,g.body,g.due_day,g.actor_id,g.done_at,g.revision,g.rule_id FROM group_tasks g WHERE g.shop_code=? AND g.cancelled_at IS NULL AND (g.rule_id IS NULL OR g.due_day>=?)
+  const rows=await db.prepare(`SELECT g.id,g.body,g.due_day,g.start_day,g.actor_id,g.done_at,g.revision,g.rule_id FROM group_tasks g WHERE g.shop_code=? AND g.cancelled_at IS NULL AND (g.rule_id IS NULL OR g.due_day>=?)
     AND (?=1 OR g.creator=? OR EXISTS(SELECT 1 FROM group_tasks m
       WHERE m.shop_code=g.shop_code AND m.id=g.id AND m.actor_id=?))
     ORDER BY g.due_day,g.id,g.actor_id`).bind(code,jstDateKey(now-days*86400_000),ctx.isAdmin?1:0,actor,actor).all<GroupTaskRow>()
@@ -49,41 +49,43 @@ async function list(scope:Scope,days:number) {
   const made=new Set(rules.length ? (await db.prepare('SELECT DISTINCT id FROM group_tasks WHERE shop_code=? AND rule_id IS NOT NULL AND due_day=?')
     .bind(code,today).all<{id:string}>()).results.map(x=>x.id) : [])
   const open=rules.filter(x=>groupOn(x,closed,today)&&!made.has(x.id+'.'+today)).flatMap(x=>waiting(x,today,active,scope))
-  return {actor,repeats:true,groups:[...Array.from(groups.values(),rows=>summary(rows,scope)),...open],
+  return {actor,repeats:true,periods:true,groups:[...Array.from(groups.values(),rows=>summary(rows,scope)),...open],
     closed:closed ? {week:closed.week,dates:closed.dates} : null,
     rules:rules.map(x=>({id:x.id,text:x.text,start:x.start,repeat:x.repeat,end:x.end,version:x.version,editable:owns(scope,x),
       ...(owns(scope,x)?{ids:x.ids}:{})}))}
 }
 type Notify=(ids:string[])=>void
-// 全員のやることの入力（文字・日付・対象者2〜100人）。合わなければ null
-function _newInput(input:unknown):{text:string,day:string,ids:string[]}|null {
-  const text=getField(input,'text'),day=getField(input,'day'),ids:unknown=getField(input,'ids')
-  if (typeof text!=='string'||!text.trim()||text.length>200||typeof day!=='string'||
-      !/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||utcDateKey(day)!==day) return null
+const validDay=(v:unknown):v is string=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&utcDateKey(v)===v
+// 全員のやることの入力（文字・日付・対象者2〜100人）。合わなければ null。
+// end は終わる日（1回だけなら day が始まりで、end が期限。繰り返しなら最後の日）。送ってこなければ day が期限
+function _newInput(input:unknown):{text:string,day:string,end:string|null,ids:string[]}|null {
+  const text=getField(input,'text'),day=getField(input,'day'),end=getField(input,'end')??null,ids:unknown=getField(input,'ids')
+  if (typeof text!=='string'||!text.trim()||text.length>200||!validDay(day)) return null
+  if (end!==null&&(!validDay(end)||end<day)) return null
   if (!Array.isArray(ids)||ids.length<2||ids.length>100||new Set(ids).size!==ids.length||
       !ids.every((id:unknown):id is string=>typeof id==='string' && !!id)) return null
-  return {text,day,ids}
+  return {text,day,end,ids}
 }
 async function create({db,code,actor,ctx}:Scope,input:unknown,notify?:Notify) {
   if (!ctxCan(ctx,'task.create')) return deny()
   const got=_newInput(input)
   if (!got) return bad()
-  const {text,day,ids}=got
+  const {text,day,end,ids}=got
   const repeat=getField(input,'repeat')??'once'
   if (!frequency(repeat)) return bad()
   if (repeat!=='once') {
-    const rule=await createRule(db,code,actor,{text:text.trim(),day,repeat,ids})
+    const rule=await createRule(db,code,actor,{text:text.trim(),day,repeat,end,ids})
     if (!rule) return bad()
     notify?.(ids.filter(person=>person!==actor))
     return {ok:true,id:rule}
   }
   const id=crypto.randomUUID()
-  const result=await db.prepare(`INSERT INTO group_tasks(shop_code,id,actor_id,creator,body,due_day)
+  const result=await db.prepare(`INSERT INTO group_tasks(shop_code,id,actor_id,creator,body,due_day,start_day)
     WITH selected AS (SELECT value AS person FROM json_each(?)),
     valid AS (SELECT person FROM selected WHERE person='owner' OR person IN
       (SELECT id FROM staff WHERE shop_code=? AND status='active'))
-    SELECT ?,?,person,?,?,? FROM valid WHERE (SELECT count(*) FROM valid)=?`)
-    .bind(JSON.stringify(ids),code,code,id,actor,text.trim(),day,ids.length).run()
+    SELECT ?,?,person,?,?,?,? FROM valid WHERE (SELECT count(*) FROM valid)=?`)
+    .bind(JSON.stringify(ids),code,code,id,actor,text.trim(),end??day,end?day:null,ids.length).run()
   if (!result.meta.changes) return bad()
   notify?.(ids.filter(person=>person!==actor))
   return {ok:true,id}

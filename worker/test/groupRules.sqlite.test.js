@@ -64,6 +64,15 @@ it('この回だけの取り下げは次の日に残る。終了と対象者の�
   const after=await run(owner)
   expect([after.groups,after.rules[0].end]).toEqual([[],day])
 })
+it('終わる日を決めて作れる。その日までは対象者の変更と終了ができ、過ぎたら出さず変えられない',async()=>{
+  const run=setup(),{id}=await run(owner,{...add,end:next})
+  expect((await run(owner,{op:'members',id,version:0,ids:['a','c']})).ok).toBe(true)
+  at(next)
+  expect((await run(owner)).groups).toHaveLength(1)
+  at('2026-12-25')
+  expect((await run(owner)).groups).toEqual([])
+  expect((await run(owner,{op:'end',id,version:1}))._status).toBe(409)
+})
 it('過ぎた日から・使えない人・知らない繰り返しでは作らない',async()=>{
   const run=setup()
   for(const x of [{day:'2026-12-22'},{ids:['a','z']},{repeat:'yearly'}]) expect((await run(owner,{...add,...x}))._status).toBe(400)

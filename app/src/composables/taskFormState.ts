@@ -18,7 +18,7 @@ export interface TemplateLike {
 }
 export interface ChecklistLike {
   id: string; name: string; items?: TextItem[]; repeat?: string; repeatDays?: unknown; startDate?: string
-  dueTimes?: (string | null)[]; carryFrom?: string | null; endDate?: string | null; assign?: string; assigneeId?: string | null; assigneeName?: string | null; paused?: boolean
+  createdById?: string | null; dueTimes?: (string | null)[]; carryFrom?: string | null; endDate?: string | null; assign?: string; assigneeId?: string | null; assigneeName?: string | null; paused?: boolean
 }
 export interface TaskLike {
   id: string; text: string; note?: string; date?: string | null; dueTime?: string | null; endTime?: string | null; deadline?: string | null
@@ -26,7 +26,7 @@ export interface TaskLike {
   progress?: string | null; assign?: string; assigneeId?: string | null; assigneeName?: string | null; visibility?: string | null
 }
 /** 自分のみを直すとき。locked: 一度でも済ませたので、日付と繰り返しは変えられない */
-export interface OwnLike { text: string; day: string; repeat: Frequency; locked: boolean }
+export interface OwnLike { text: string; day: string; repeat: Frequency; end?: string | null; locked: boolean }
 export interface FormDraft {
   kind?: Kind; name?: string; note?: string; day?: string; time?: string; endTime?: string; deadline?: string
   repeat?: string; weekdays?: number[]; monthDays?: string[]; times?: string[]; who?: string; adminsOnly?: boolean
@@ -41,13 +41,13 @@ export interface FormProps {
 
 export interface TaskForm {
   kind: Ref<Kind>; name: Ref<string>; note: Ref<string>; day: Ref<string>; time: Ref<string>; endTime: Ref<string>
-  times: Ref<string[]>; deadline: Ref<string>   // 進行中の「いつまで」・予定の「終わる日」
+  times: Ref<string[]>; deadline: Ref<string>   // 終わる日（進行中は「いつまで」）。day と合わせて業務の期間になる
   repeat: Ref<string>; weekdays: Ref<number[]>; monthDays: Ref<string[]>
   who: Ref<string>; ids: Ref<string[]>          // 担当（'anyone'・'none'・'all'・'p:<id>'・''＝人を選んでいる途中）と、複数人の対象者
   items: Ref<FormItem[]>; itemsName: Ref<string>; keepItems: Ref<boolean>   // チェック表の項目・選んだ表の名前・ほかの業務でも使えるように残す
   adminsOnly: Ref<boolean>; timeMode: Ref<string>; notifyDone: Ref<boolean>; files: Ref<File[]>   // 時刻の意味（'by'・'from'・''＝決めていない）
   carryOver: Ref<boolean>; onlyDate: Ref<string>; fromDate: Ref<string>   // 持ち越す・1日だけ直す日・変え始める日（どちらも''＝これから全部）
-  /** その日の1回きりのチェック表になる（日付のあるタスクにチェック表を付けた） */
+  /** その日の1回きりのチェック表になる（日付のあるタスクにチェック表を付けた。期間のあるものは、手順のあるタスクのまま） */
   listDay: ComputedRef<boolean>
 }
 
@@ -55,23 +55,23 @@ const daysOf = (v: unknown): string[] => String(v ?? '').split(',').filter(Boole
 const weekdayOf = (day: string) => new Date(`${day}T00:00:00`).getDay()
 
 function _newForm(props: FormProps, today: string): TaskForm {
-  const kind = ref<Kind>(props.kind ?? 'task'), day = ref(''), items = ref<FormItem[]>([])
-  day.value = props.someday || kind.value === 'progress' ? '' : props.date && (props.date >= today || kind.value === 'event') ? props.date : today
+  const kind = ref<Kind>(props.kind ?? 'task'), day = ref(''), items = ref<FormItem[]>([]), deadline = ref('')
+  day.value = props.someday ? '' : props.date && (props.date >= today || kind.value === 'event') ? props.date : today
   return {
-    kind, name: ref(''), note: ref(''), day, time: ref(''), endTime: ref(''), times: ref<string[]>([]), deadline: ref(''),
+    kind, name: ref(''), note: ref(''), day, time: ref(''), endTime: ref(''), times: ref<string[]>([]), deadline,
     repeat: ref(kind.value === 'repeat' ? 'daily' : 'none'), weekdays: ref<number[]>([]), monthDays: ref<string[]>([]),
     who: ref('anyone'), ids: ref<string[]>([]), items, itemsName: ref(''), keepItems: ref(false),
     adminsOnly: ref(false), timeMode: ref('by'), notifyDone: ref(false), files: shallowRef<File[]>([]),
     carryOver: ref(!!props.editOf?.carryFrom), onlyDate: ref(''), fromDate: ref(''),
-    listDay: computed(() => kind.value === 'task' && !!day.value && (!!props.editOf || items.value.length > 0)),
+    listDay: computed(() => kind.value === 'task' && !!day.value && (!!props.editOf || (items.value.length > 0 && !deadline.value))),
   }
 }
 
 /** 種類を変える。業務名・メモ・チェック表はそのまま持つ（その種類に無い欄は出さず、登録もしない） */
 export function setKind(f: TaskForm, kind: Kind, today: string, someday = false): void {
   f.kind.value = kind
-  f.deadline.value = ''
-  f.day.value = someday || kind === 'progress' ? '' : f.day.value && (f.day.value >= today || kind === 'event') ? f.day.value : today
+  if (someday) f.deadline.value = ''
+  f.day.value = someday ? '' : f.day.value && (f.day.value >= today || kind === 'event') ? f.day.value : today
   if (kind === 'repeat' && f.repeat.value === 'none') f.repeat.value = 'daily'
   if (kind !== 'repeat') f.repeat.value = 'none'
   if (kind === 'repeat') { if (f.who.value === 'none') f.who.value = 'anyone'; if (f.time.value && !f.times.value.length) f.times.value = [f.time.value] }
@@ -95,7 +95,7 @@ function _fromTemplate(f: TaskForm, t: TemplateLike, people: readonly Person[]):
     _repeatDays(f, d.repeat, d.repeatDays)
     f.times.value = d.dueTimes?.length ? [...d.dueTimes] : d.dueTime ? [d.dueTime] : []
   } else if (t.kind === 'routine') { f.kind.value = 'repeat'; f.repeat.value = 'daily' }
-  else if (t.kind === 'progress') { f.kind.value = 'progress'; f.day.value = '' }
+  else if (t.kind === 'progress') f.kind.value = 'progress'
   else if (t.kind === 'someday') f.day.value = ''
   else f.time.value = d.dueTime ?? d.dueTimes?.[0] ?? ''
   _whoFrom(f, d.assign, people)
@@ -115,6 +115,7 @@ function _fromEditOf(f: TaskForm, cl: ChecklistLike, today: string): void {
     f.kind.value = 'repeat'; f.repeat.value = cl.repeat
     _repeatDays(f, cl.repeat, cl.repeatDays)
     f.day.value = cl.startDate && cl.startDate > today ? cl.startDate : today
+    f.deadline.value = cl.endDate ?? ''
   } else f.day.value = cl.startDate || today
   if (f.kind.value === 'repeat') f.times.value = [...ts]; else f.time.value = ts[0] || ''
   f.who.value = cl.assign === 'person' && cl.assigneeId ? `p:${cl.assigneeId}` : 'anyone'
@@ -127,7 +128,7 @@ function _fromEditEvent(f: TaskForm, e: TaskLike, today: string): void {
 }
 
 function _fromEditTask(f: TaskForm, x: TaskLike): void {
-  f.kind.value = x.progress || x.deadline ? 'progress' : 'task'
+  f.kind.value = x.progress ? 'progress' : 'task'
   f.name.value = x.text; f.note.value = x.note || ''; f.day.value = x.date ?? ''
   f.time.value = x.dueTime || ''; f.endTime.value = x.endTime || ''; f.deadline.value = x.deadline || ''
   f.who.value = whoOfTask(x)
@@ -137,7 +138,7 @@ function _fromEditTask(f: TaskForm, x: TaskLike): void {
 
 function _fromEditOwn(f: TaskForm, x: OwnLike): void {
   f.kind.value = 'own'
-  f.name.value = x.text; f.day.value = x.day
+  f.name.value = x.text; f.day.value = x.day; f.deadline.value = x.end ?? ''
   const [rule, days] = x.repeat.split(':')
   f.repeat.value = rule === 'once' || !rule ? 'none' : rule
   _repeatDays(f, rule, days)

@@ -237,7 +237,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(host.querySelector('.dt').textContent).toContain('製氷機の修理')
   })
 
-  it('期限つきのやること: 期限までは今日の終日に「期限 m/d」。過ぎたら期限切れ', async () => {
+  it('期限つきのやること: 期限までは今日の終日に期間を出す。過ぎたら期限切れ', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     const k = n => localDateKey(new Date(Date.now() + n * 86400_000))
@@ -250,8 +250,20 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const dt = await openDay(k(0))
     const carry = [...dt.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('パッキン交換'))
     expect(carry.classList.contains('missed')).toBe(false)
-    expect(carry.textContent).toContain('期限')
+    expect(carry.textContent).toContain('〜')
     expect([...dt.querySelectorAll('.dt-ad.missed')].map(x => x.textContent).join()).toContain('見積もりの返事')
+  })
+  it('期間のあるタスクは、月に帯で、途中の日の一覧にも出る。終わる日が来るまで始めた日のやり残しにしない', async () => {
+    const { localDateKey } = await import('../utils/localDate.js')
+    const T = await import('../composables/useTasks.js')
+    const k = n => localDateKey(new Date(Date.now() + n * 86400_000))
+    const t = T.addTask(k(-1), '床の張り替え', null, null, { deadline: k(1) })
+    const { default: JournalPage } = await import('./JournalPage.vue')
+    await mount(JournalPage)
+    const bar = [...host.querySelectorAll('.jm-span')].find(x => x.dataset.span === t.id)
+    expect(bar.className).toContain('task')
+    const row = async d => [...(await openDay(d)).querySelectorAll('.dt-ad')].find(x => x.textContent.includes('床の張り替え'))
+    expect((await row(k(-1))).classList.contains('missed')).toBe(false)
   })
 
   it('メモ: 見出しから新しくは書かない。前のメモは月のマスに札、終日の行から直す（User決定 2026-11-11）', async () => {

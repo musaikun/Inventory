@@ -66,7 +66,7 @@ function assignText(x: DetailTask): string {
 /** 日付・時刻・期限 */
 function whenRows(x: DetailTask): { k: string, v: string }[] {
   const out: { k: string, v: string }[] = []
-  if (x.date) out.push({ k: '日付', v: md(x.date) + (x.deadline && x.deadline > x.date ? ` 〜 ${md(x.deadline)}` : '') })
+  if (x.date) out.push({ k: x.deadline && x.deadline > x.date ? '期間' : '日付', v: md(x.date) + (x.deadline && x.deadline > x.date ? ` 〜 ${md(x.deadline)}` : '') })
   else out.push({ k: '日付', v: 'いつか（日付なし）' })
   if (x.dueTime) out.push({ k: '時刻', v: timeWords(x.dueTime, x.endTime, x.timeMode, hm) })
   else if (ev.value) out.push({ k: '時刻', v: '終日' })

@@ -97,7 +97,7 @@ function _todayRows(c: Ctx, tasks: readonly HomeTask[]): Entry[] {
     return [{
       ..._taskBase(t), time: t.dueTime || '', pct: _pct(s.done, s.total),
       tag: late ? { k: 'late', label: '遅れ' } : _dueTag(c, t.deadline), left: _stepsLeft(s), words,
-      right: t.dueTime ? `本日 ${words}` : '本日',
+      right: t.dueTime ? `本日 ${words}` : t.deadline && t.deadline > c.today ? `${_md(t.deadline)}まで` : '本日',
     }, t.dueTime ? 0 : 1, t.dueTime || '']
   })
 }

@@ -5,7 +5,7 @@ import { askConfirm } from './askConfirm.js'
 import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, canEditTask, taskArrived, type Task } from './useTasks.js'
 import { saveChecklist, saveChecklistOnce, saveChecklistFrom, CL_NAME_MAX } from './useChecklists.js'
 import { saveChecklistTemplate } from './useTemplates.js'
-import { taskOptions, routineOptions } from './taskFeatures.js'
+import { taskOptions, routineOptions, routineEnd, workPeriods } from './taskFeatures.js'
 import { uploadTaskFiles, type FileOwner } from './taskUploads.js'
 import { isAdmin } from './useAuth.js'
 import { isRecord } from './configShape'
@@ -46,7 +46,7 @@ function _taskSubmitSetup(o: Options) {
   const endOf = () => (f.time.value && f.endTime.value > f.time.value ? f.endTime.value : null)
   /** 時刻の意味・完了の通知（対応する Worker のときだけ送る） */
   const options = () => ({ ...(taskOptions.value ? { timeMode: f.timeMode.value || null, notifyDone: f.notifyDone.value } : {}), ...(o.planId ? { planId: o.planId } : {}) })
-  return { o, f, err, busy, saved, canSubmit, rule0, endOf, options, kept: '' }
+  return { o, f, err, busy, saved, canSubmit, rule0, end0: f.deadline.value, endOf, options, kept: '' }
 }
 type TaskSubmitAx = ReturnType<typeof _taskSubmitSetup>
 
@@ -131,7 +131,8 @@ async function _submitTarget(ax: TaskSubmitAx, text: string): Promise<{ edited: 
   const own = ax.f.kind.value === 'own', to = ax.o.targets(), was = ax.o.editOwn
   const repeat = was?.locked ? was.repeat : ax.o.ruleText.value, day = was?.locked ? was.day : ax.f.day.value
   if (!frequency(repeat)) throw new Error('繰り返しの日を選んでください')
-  const ok = own ? await to.personal?.({ text, day, repeat }) : await to.group?.({ text, day, repeat, ids: ax.f.ids.value })
+  const item = { text, day, repeat, ...(workPeriods.value ? { end: ax.f.deadline.value || null } : {}) }
+  const ok = own ? await to.personal?.(item) : await to.group?.({ ...item, ids: ax.f.ids.value })
   if (!ok) throw new Error('保存できませんでした。通信と内容を確認してください')
   if (!was && !await sendFiles(ax, { id: typeof ok === 'string' ? ok : '', kind: ax.f.kind.value, of: own ? 'personal' : 'group' })) return null
   return { edited: !!was }
@@ -150,9 +151,19 @@ function _submitEvent(ax: TaskSubmitAx, text: string): { edited: boolean } {
   return { edited: !!ev }
 }
 
+/** 繰り返し方と時刻（1回きりのチェック表は、繰り返さない） */
+function _rule({ f, o }: TaskSubmitAx) {
+  if (f.kind.value !== 'repeat') return { repeat: 'none', repeatDays: null, dueTimes: f.time.value ? [f.time.value] : [] }
+  return {
+    repeat: f.repeat.value, repeatDays: o.repeatDays.value, dueTimes: f.times.value,
+    ...(routineOptions.value ? { carryOver: f.carryOver.value } : {}), ...(routineEnd.value ? { endDate: f.deadline.value } : {}),
+  }
+}
+
 /** チェック表・定期（作る・直す・1日だけ・この日から） */
 async function _submitChecklist(ax: TaskSubmitAx, text: string): Promise<{ edited: boolean } | null> {
   const editOf = ax.o.editOf
+  if (editOf && (ax.f.onlyDate.value || ax.f.fromDate.value) && ax.f.deadline.value !== ax.end0) throw new Error('終わる日を変えるときは、「これから全部」を選んでください')
   if (editOf && ax.f.onlyDate.value) {
     if (ax.rule0 !== `${ax.f.repeat.value}|${ax.o.repeatDays.value}|${ax.f.day.value}|${ax.f.carryOver.value}`) throw new Error('1日だけの変更では、日付・繰り返し・持ち越しは変えられません')
     await saveChecklistOnce(editOf.id, ax.f.onlyDate.value, { name: text.slice(0, CL_NAME_MAX), items: ax.f.items.value, dueTimes: ax.f.times.value, ...assignChecklist(ax) })
@@ -163,16 +174,11 @@ async function _submitChecklist(ax: TaskSubmitAx, text: string): Promise<{ edite
       dueTimes: ax.f.times.value, carryOver: ax.f.carryOver.value, ...assignChecklist(ax) })
     return { edited: true }
   }
-  const repeat = ax.f.kind.value === 'repeat'
   const cl = await saveChecklist({
-    ...(routineOptions.value && repeat ? { carryOver: ax.f.carryOver.value } : {}),
     ...(editOf ? { id: editOf.id } : {}),
     name: text.slice(0, CL_NAME_MAX), items: ax.f.items.value,
-    repeat: repeat ? ax.f.repeat.value : 'none',
-    repeatDays: repeat ? ax.o.repeatDays.value : null,
     startDate: ax.f.day.value || undefined,   // 繰り返しも選んだ日付から（今日以前なら今日から）
-    dueTimes: repeat ? ax.f.times.value : ax.f.time.value ? [ax.f.time.value] : [],
-    ...assignChecklist(ax),
+    ..._rule(ax), ...assignChecklist(ax),
   })
   if (!editOf && !await sendFiles(ax, { id: cl.id, kind: placeOf(ax), of: 'routine' })) return null
   return { edited: !!editOf }
@@ -185,7 +191,7 @@ async function _okIfSame(text: string, day: string): Promise<boolean> {
   return askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが足しています。` : '', ok: 'それでも足す', cancel: 'やめる' })
 }
 
-/** やること（いつか・進行中・日付つき）。進行中は今日から */
+/** やること（いつか・進行中・日付つき） */
 async function _submitTask(ax: TaskSubmitAx, text: string): Promise<{ edited: boolean } | null> {
   const { f } = ax, progress = f.kind.value === 'progress'
   const day = f.day.value || (progress ? ax.o.today : '')
@@ -193,7 +199,7 @@ async function _submitTask(ax: TaskSubmitAx, text: string): Promise<{ edited: bo
   const made: Task | null = addTask(day, text, assignTask(ax), progress ? null : f.time.value || null, {
     visibility: f.adminsOnly.value ? 'admins' : null, note: f.note.value, endTime: progress ? null : ax.endOf(),
     ...(f.items.value.length ? { steps: f.items.value.map(x => ({ text: x.text })) } : {}),
-    ...(progress ? { progress: 'doing', deadline: f.deadline.value || null } : {}), ...ax.options(),
+    ...(progress ? { progress: 'doing' } : {}), deadline: f.deadline.value || null, ...ax.options(),
   })
   if (!made) throw new Error('足せませんでした')
   if (!await sendFiles(ax, { id: made.id, kind: placeOf(ax), of: '' })) return null

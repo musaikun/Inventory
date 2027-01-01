@@ -50,9 +50,16 @@ async function openOthers(p){
   const d=p.locator('.w-others details')
   if(!await d.evaluate(e=>e.open)) await p.locator('.w-others summary').click()
 }
-// 詳細の帯を引き上げて、下の段のボタンを押す
-async function inMore(p,k){
-  await p.locator('.wp .wd-grip').last().click()
+// 開いた「終わる日」のカレンダーで、今日から n 日後を選ぶ
+async function pickLater(p,n){
+  const day=new Date(Date.now()+9*3600_000+n*86400_000).toISOString().slice(0,10)
+  await p.locator('.wf [data-panel=end] [data-day-open]').click()
+  const cell=p.locator(`.dp-bg .jm-c[data-date="${day}"]:not(.out)`)
+  if(!await cell.count()) await p.getByRole('button',{name:'次の月'}).last().click()
+  await cell.click()
+}
+// 詳細の帯のボタンを押す
+async function inDock(p,k){
   await p.locator(`.wp .wd-ex [data-k=${k}]`).last().click()
 }
 const SCREENS = [
@@ -232,6 +239,43 @@ const SCREENS = [
     await p.getByRole('button',{name:'キャンセル',exact:true}).click()
     await expect(p.getByRole('button',{name:'一時保存して閉じる'})).toBeVisible()
   }],
+  // 期間（日付と終わる日）: 登録・詳細・カレンダーの帯・自分のみ
+  ['01-home-period-add', [], async p => {
+    await openRegistration(p,'床の張り替え')
+    await tile(p,'end')
+    await pickLater(p,3)
+  }],
+  ['02-work-period', [], async p => {
+    await openRegistration(p,'壁の塗り直し')
+    await tile(p,'end')
+    await pickLater(p,3)
+    await save(p)
+    await p.screenshot({ path: join(OUT, '01-home-period-row.png') })
+    await p.locator('.ht-nm',{hasText:'壁の塗り直し'}).first().click()
+    await expect(p.locator('.wp dl')).toContainText('期間')
+  }],
+  ['02-work-dock-closed', [], async p => {
+    await openRegistration(p,'窓の掃除')
+    await save(p)
+    await p.locator('.ht-nm',{hasText:'窓の掃除'}).first().click()
+    await p.locator('.wp .wd-grip').click()
+    await expect(p.locator('.wp [data-k=done]')).not.toBeInViewport({ ratio: .5 })
+  }],
+  ['05-calendar-period', ['sub:calendar'], async p => {
+    const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
+    const day=n=>new Date(Date.now()+9*3600_000+n*86400_000).toISOString().slice(0,10)
+    await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_per',text:'看板の付け替え',date:day(0),deadline:day(4),assign:'anyone',updatedAt:new Date().toISOString()}})
+    await p.reload()
+    await expect(p.locator('.jm-span.task').first()).toBeVisible()
+  }],
+  ['01-home-own-period', [], async p => {
+    await openRegistration(p,'資格の勉強','own')
+    await tile(p,'end')
+    await pickLater(p,5)
+    await save(p)
+    await p.getByText('資格の勉強').first().click()
+    await expect(p.locator('.wp dl')).toContainText('〜')
+  }],
   ['01-home-plan-add', [], async p => {
     await openRegistration(p,'保健所の立ち入り','event')
     await p.locator('.wf [data-row=time] input').first().fill('14:00')
@@ -251,14 +295,14 @@ const SCREENS = [
   ['02-work-history', ['work:done']],
   ['02-work-table', ['work:done'], async p => { await p.getByLabel('履歴の種類').selectOption('table') }],
   // 消した繰り返しも30日は元に戻せる
-  // お気に入りに入れた業務の詳細（帯を引き上げたところ）と、お気に入りの一覧・中身
+  // お気に入りに入れた業務の詳細と、お気に入りの一覧・中身
   ['02-work-links', [], async p => {
     await withStaff(p)
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
     await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_link',text:'牛乳の発注',date:new Date(Date.now()+9*3600_000).toISOString().slice(0,10),dueTime:'14:00',assign:'anyone',note:'2箱',updatedAt:new Date().toISOString()}})
     await p.reload()
     await p.locator('.ht-nm',{hasText:'牛乳の発注'}).first().click()
-    await inMore(p,'fav')
+    await inDock(p,'fav')
     await p.getByRole('button',{name:/お気に入りに入れる/}).click()
     await expect(p.locator('.wp [data-k=fav]')).toContainText('登録済み')
   }],
@@ -290,7 +334,7 @@ const SCREENS = [
   }],
   ['02-work-routine-end', ['work:repeat'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
-    await inMore(p,'end')
+    await inDock(p,'end')
     await p.locator('.ws summary').click()
   }],
   ['02-work-changes', ['work:done'], async p => { await p.getByLabel('履歴の種類').selectOption('checklist'); await expect(p.getByLabel('チェックした記録も出す')).toBeVisible() }],
@@ -377,7 +421,7 @@ const SCREENS = [
   // 今日を休みにするので、今日の回を使う画面の後に置く
   ['02-work-routine-break', ['work:repeat'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
-    await inMore(p,'set')
+    await inDock(p,'set')
     await p.locator('.ws summary', { hasText: '期間を決めて休む' }).click()
     await p.getByRole('button', { name: 'この日を休む' }).click()
     await expect(p.getByRole('button', { name: '休みを取り消す' })).toBeVisible()
@@ -390,7 +434,7 @@ const SCREENS = [
     await p.reload()
     await openOthers(p)
     await p.getByRole('button',{name:'レジ締めの確認を開く'}).or(p.locator('.ht-nm',{hasText:'レジ締めの確認'})).first().click()
-    await inMore(p,'end')
+    await inDock(p,'end')
     await expect(p.getByRole('button',{name:'対応不要で終了',exact:true})).toBeVisible()
   }],
   ['06-staff-handoff', ['staff'], async p => {

@@ -55,6 +55,7 @@ const rows = computed(() => {
   const c = cl.value, out: { k: string, v: string }[] = []
   if (!c) return out
   out.push({ k: repeats.value ? '繰り返し' : '日付', v: whenLabel(c) })
+  if (repeats.value && typeof c.endDate === 'string' && c.endDate && !ended.value) out.push({ k: '終わる日', v: md(c.endDate) })
   if (run.value && (date.value !== today || slots.value.length > 1)) out.push({ k: 'この回', v: [md(date.value), slot.value].filter(Boolean).join(' ') })
   out.push({ k: '担当', v: c.assign === 'person' ? String(c.assigneeName || '（名前なし）') : '誰でも' })
   if (simple.value && run.value?.filled) out.push({ k: '済み', v: said(WHOLE) })

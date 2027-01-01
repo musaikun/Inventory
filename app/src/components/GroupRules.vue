@@ -7,6 +7,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import { useGroupTasks } from '../composables/useGroupTasks.js'
 import { workDock } from '../composables/workDock.js'
 import { pastDays, type GroupRule } from '../services/groupRepeat.js'
+import { groupEnded } from '../../../shared/groupRepeat.js'
 import { repeatWords } from '../services/repeatWords.js'
 import { localDateKey } from '../utils/localDate.js'
 import TaskFiles from './TaskFiles.vue'
@@ -18,6 +19,7 @@ const { items, rules, closed, tried, failed, load, busy, error, save } = useGrou
 const today = localDateKey()
 
 const target = computed(() => rules.value.find(r => r.id === openId.value))
+const ended = computed(() => !!target.value && groupEnded(target.value, today))
 const past = computed(() => (target.value ? pastDays(target.value, closed.value, items.value, today) : []))
 const doneCount = computed(() => past.value.filter(x => x.percent === 100).length)
 const sheet = ref<'' | 'members' | 'end'>('')
@@ -32,14 +34,14 @@ async function end(r: GroupRule) {
 }
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 const dock = computed(() => {
-  const r = target.value, on = !!r && r.editable && !r.end
+  const r = target.value, on = !!r && r.editable && !ended.value
   return workDock({
     edit: { sub: '対象者', run: on ? () => { sheet.value = 'members' } : undefined },
     repeat: { sub: r ? repeatWords(r.start, r.repeat) : '', on: true },
     end: { run: on ? () => { sheet.value = 'end' } : undefined },
   })
 })
-const rows = computed(() => { const r = target.value; return r ? [{ k: '繰り返し', v: repeatWords(r.start, r.repeat) }, { k: '期間', v: `${r.start.replaceAll('-', '/')}から${r.end ? ` ${r.end.replaceAll('-', '/')}で終了` : ''}` }, ...(r.ids ? [{ k: '対象者', v: `${r.ids.length}人` }] : [])] : [] })
+const rows = computed(() => { const r = target.value; return r ? [{ k: '繰り返し', v: repeatWords(r.start, r.repeat) }, { k: '期間', v: `${r.start.replaceAll('-', '/')}から${r.end ? ` ${r.end.replaceAll('-', '/')}${ended.value ? 'で終了' : 'まで'}` : ''}` }, ...(r.ids ? [{ k: '対象者', v: `${r.ids.length}人` }] : [])] : [] })
 </script>
 
 <template>
@@ -49,8 +51,8 @@ const rows = computed(() => { const r = target.value; return r ? [{ k: '繰り�
       <h3>この30日 <small>全員完了 {{ doneCount }} / {{ past.length }}回</small></h3>
       <ul><li v-for="x in past" :key="x.day" :class="{ ok: x.percent === 100 }"><span>{{ md(x.day) }}</span><b><LineIcon v-if="x.percent === 100" name="check" /><template v-else>{{ x.percent }}%</template></b></li></ul>
     </section>
-    <TaskFiles :id="target.id" of="group" :editable="target.editable && !target.end" />
-    <p v-if="!target.editable && !target.end && !isAdmin" class="hint">対象者の変更・終了は、作った人と管理者ができます。</p>
+    <TaskFiles :id="target.id" of="group" :editable="target.editable && !ended" />
+    <p v-if="!target.editable && !ended && !isAdmin" class="hint">対象者の変更・終了は、作った人と管理者ができます。</p>
     <WorkSheet v-if="sheet" :title="sheet === 'members' ? '対象者' : '終わらせる'" @close="sheet = ''">
       <template v-if="sheet === 'members'">
         <label v-for="p in staffNames" :key="p.id" class="ck"><input v-model="ids" type="checkbox" :value="p.id" :disabled="busy" />{{ p.name }}</label>

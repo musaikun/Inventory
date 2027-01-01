@@ -26,6 +26,7 @@ import { canAddTemplate, checklistTemplates, templateSummary, type TaskTemplate 
 import { favorites } from '../composables/workLinks.js'
 import { useHomeLoad } from '../composables/useHomeLoad.js'
 import { routineState, routineLine } from '../services/routineList.js'
+import { groupEnded } from '../../../shared/groupRepeat.js'
 import { repeatWords } from '../services/repeatWords.js'
 import { localDateKey } from '../utils/localDate.js'
 import type { DockTile, WorkOpen } from '../composables/workDock.js'
@@ -50,15 +51,15 @@ const { state: load, retry } = useHomeLoad([personal, group], () => {})
 type Row = WorkItem & { state3: number, open: () => void }
 const repeats = computed((): Row[] => [
   ...checklists.value.map((c): Row => ({ id: c.id, text: String(c.name ?? ''), sub: routineLine(c, today), go: true, state3: routineState(c, today), open: () => emit('open', { type: 'routine', id: c.id }) })),
-  ...mine.value.filter(t => t.repeat !== 'once').map((t): Row => ({ id: t.id, text: t.text, sub: `${repeatWords(t.day, t.repeat)} ・ 自分のみ（非公開）`, go: true, state3: 0, open: () => personal.value?.open(t) })),
-  ...(group.value?.rules ?? []).map((r): Row => ({ id: r.id, text: r.text, sub: `${repeatWords(r.start, r.repeat)} ・ 全員完了${r.ids ? ` ${r.ids.length}人` : ''}${r.end ? ` ・ ${md(r.end)}で終了` : ''}`, go: true, state3: r.end ? 2 : 0, open: () => group.value?.open(r) })),
+  ...mine.value.filter(t => t.repeat !== 'once').map((t): Row => ({ id: t.id, text: t.text, sub: `${repeatWords(t.day, t.repeat, t.end)} ・ 自分のみ（非公開）`, go: true, state3: t.end && t.end < today ? 2 : 0, open: () => personal.value?.open(t) })),
+  ...(group.value?.rules ?? []).map((r): Row => ({ id: r.id, text: r.text, sub: `${repeatWords(r.start, r.repeat)} ・ 全員完了${r.ids ? ` ${r.ids.length}人` : ''}${r.end ? ` ・ ${md(r.end)}${groupEnded(r, today) ? 'で終了' : 'まで'}` : ''}`, go: true, state3: groupEnded(r, today) ? 2 : 0, open: () => group.value?.open(r) })),
 ])
 const count = (i: number) => repeats.value.filter(r => r.state3 === i).length
 const shown = computed(() => repeats.value.filter(r => r.state3 === state.value && r.text.includes(q.value.trim())))
 
 // ── お気に入り・チェック表・自分のみ ──
 const ofTemplate = (t: TaskTemplate): WorkItem => ({ id: t.id, text: t.name, sub: templateSummary(t), go: true })
-const mineRows = computed((): WorkItem[] => mine.value.map(t => ({ id: t.id, text: t.text, sub: [repeatWords(t.day, t.repeat), personal.value?.done(t) ? '済み' : ''].filter(Boolean).join(' ・ '), go: true })))
+const mineRows = computed((): WorkItem[] => mine.value.map(t => ({ id: t.id, text: t.text, sub: [repeatWords(t.day, t.repeat, t.end), personal.value?.done(t) ? '済み' : ''].filter(Boolean).join(' ・ '), go: true })))
 function openMine(id: string) { const t = mine.value.find(x => x.id === id); if (t) personal.value?.open(t) }
 
 // ── 完了履歴 ──
