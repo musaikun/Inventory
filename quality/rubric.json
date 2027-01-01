@@ -1,7 +1,7 @@
 {
   "$comment": "継続的な品質の測定の基準（正本）。読み方・変え方は docs/health-assessment.md。項目を変えたら version を上げ、quality/rubric-changelog.md に理由を書く",
-  "version": "3.5.0",
-  "date": "2026-12-11",
+  "version": "4.0.0",
+  "date": "2027-01-01",
   "decision": "D-072",
   "scoring": {
     "statuses": {
@@ -1385,6 +1385,41 @@
         "machine"
       ],
       "evidence": "実行ログ",
+      "na": null
+    },
+    {
+      "id": "CODE-04",
+      "domain": "D02",
+      "name": "残りかす（テストだけの export・重複・使われない CSS・docs の古い名前）が基準値から増えない",
+      "purpose": "同じ画面を細かく何度も変えたときに残る物の量を測る（関門の3つは check-leftovers.mjs が止める）",
+      "refs": "ISO 保守性（修正性）",
+      "method": "`scripts/health/leftovers.mjs` が、テストだけが使う export・8行以上の重複の組・.vue の使われない CSS クラス・現行の docs にあってコードに無い名前を数える（道具は足さない）",
+      "scoring": {
+        "type": "T",
+        "metric": "4つの種類ごとの、基準値からの増加率の悪い方",
+        "unit": "%",
+        "better": "lower",
+        "full": 0,
+        "half": 5
+      },
+      "threshold_basis": "基準値から増やさない（CODE-02・structure-baseline と同じラチェット）",
+      "points": 3,
+      "severity": "medium",
+      "evidence_parts": [
+        {
+          "id": "CODE-04.daily",
+          "frequency": "daily",
+          "freshness": "periodic",
+          "subject": "head",
+          "contexts": [
+            "daily"
+          ]
+        }
+      ],
+      "kind": [
+        "machine"
+      ],
+      "evidence": "種類ごとの件数と基準値",
       "na": null
     },
     {

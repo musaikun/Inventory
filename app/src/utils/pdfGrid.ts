@@ -247,6 +247,7 @@ export function suggestEdge(
   return bestGap >= COL_GAP ? bestAt : null
 }
 
+/** PDF のページを1回で表にする（画面は段ごとに組むので使わない。テストが組み方をまとめて見る入口） */
 export function pdfPagesToRows(pages: readonly PdfPage[] | null | undefined, opts?: TableOpts): string[][] {
   return pdfPagesToTable(pages, opts).rows
 }

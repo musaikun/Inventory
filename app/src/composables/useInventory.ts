@@ -117,7 +117,7 @@ _load()
 /** 未入力に戻した品目と時刻（D1 へ送る用） */
 export function getRemovedAt(): Record<string, unknown> { return { ...removedAt } }
 
-/** 品目の備考の一覧（読み取り用のリアクティブ。text が空のものは消した備考） */
+/** 品目の備考の一覧（読み取り用のリアクティブ。text が空のものは消した備考。画面は useInventory() の itemNotes で読む。テストが中身を確かめる） */
 export const itemNotesState = itemNotes
 
 /**
