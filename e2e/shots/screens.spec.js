@@ -56,7 +56,7 @@ async function openOthers(p){
   if(!await d.evaluate(e=>e.open)) await p.locator('.w-others summary').click()
 }
 const SCREENS = [
-  ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).click()],
+  ['01-home-today', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click')],
   // 参加申請はその場で承認・お断り。○で済みにできない行は →
   ['01-home-join', [], async p => {
     const [code,token]=await p.evaluate(()=>[localStorage.getItem('_shop_code'),localStorage.getItem('_auth_token')])
@@ -65,7 +65,7 @@ const SCREENS = [
     const day=new Date(Date.now()+9*3600_000).toISOString().slice(0,10)
     await api('POST',`/store/${code}/checklists`,{token,body:{id:'shot_cl',name:'テストチェック表',repeat:'none',startDate:day,items:[{id:'i1',text:'床の掃除'},{id:'i2',text:'ゴミ出し'},{id:'i3',text:'施錠の確認'}]}})
     await p.reload()
-    await p.locator('.ht-modes').getByRole('tab',{name:'ホーム',exact:true}).click()
+    await p.locator('.ht-modes').getByRole('tab',{name:'ホーム',exact:true}).dispatchEvent('click')
     await expect(p.locator('.ht-card.ask').getByRole('button',{name:'承認',exact:true})).toBeVisible()
   }],
   ['01-home-join-done', [], async p => {
@@ -223,7 +223,7 @@ const SCREENS = [
     await p.getByRole('button',{name:'タスク編集',exact:true}).click()
     await expect(p.getByRole('dialog',{name:'タスク編集',exact:true})).toBeVisible()
   }],
-  ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).click()],
+  ['02-home-menu', [], async (p) => p.locator('.ht-modes').getByRole('tab', { name: 'メニュー' }).dispatchEvent('click')],
   ['02-work-list', ['work:list']],
   ['02-work-routine', ['work:list'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],
   ['02-work-history', ['work:history']],

@@ -58,6 +58,7 @@ import HomeMenuGrid from './HomeMenuGrid.vue'
 import HomeSortSheet from './HomeSortSheet.vue'
 import { useRouteMigrate, migrateAsked } from '../composables/useRouteMigrate'
 import { useHomePages } from '../composables/useHomePages'
+import { useHomePeek } from '../composables/useHomePeek'
 import { useHomeOwn } from '../composables/useHomeOwn'
 import { useQuickCheck } from '../composables/useQuickCheck'
 import { useHomeLoad } from '../composables/useHomeLoad'
@@ -188,6 +189,7 @@ const isNew = (r: { ref: HomeRef }) => { const f = r.ref; return (f.type === 'ta
 
 // ── 2画面（本日の状況 / メニュー）。横に1画面ずつ止まる（D-066・2026-12-05。以前は上下 2026-11-28）→ useHomePages
 const { page, pageProgress, goPage } = useHomePages(bodyEl)
+const { stop: stopPeek } = useHomePeek(bodyEl, page)
 // 種類ごとの残りと全部の数
 const counts = (): Record<HomeKind, KindCount> => {
   const s = status.value, n = (x: number, late = false) => ({ left: x, total: x, late })
@@ -331,14 +333,14 @@ function openApp(r: HomeRow) {
       <button type="button" class="ht-bell" :aria-label="notices?.count ? `お知らせ 新しいもの${notices.count}件` : 'お知らせ'" @click="notices?.show()"><LineIcon name="bell" size="24" /><b v-if="notices?.count">{{ notices.count }}</b></button>
     </header>
 
-    <!-- 2画面の切り替え。上のタブか、横に払う（D-066）。PC では2つを並べるので出さない -->
+    <!-- 2画面は横に払って切り替える（D-066）。タブは指で使う端末では見せず、読み上げ・キーボードと、払えないマウスの狭い窓のために残す（User 2027-01-01） -->
     <ModeTabs
       class="ht-modes" label="ホームの画面" :model-value="page === 1 ? 'menu' : 'today'" :progress="pageProgress"
       :tabs="[{ k: 'today', label: 'ホーム' }, { k: 'menu', label: 'メニュー' }]"
       @update:model-value="k => goPage(k === 'menu' ? 1 : 0)"
     />
     <!-- 上部は止めたまま、ここから下だけが横に動く（2画面・D-046・D-066） -->
-    <div ref="bodyEl" class="ht-body" @touchstart.passive="edgeTouchStart" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd">
+    <div ref="bodyEl" class="ht-body" @touchstart.passive="e => { stopPeek(); edgeTouchStart(e) }" @touchend="edgeTouchEnd" @touchcancel="edgeTouchEnd">
     <!-- 1枚目: 本日の状況。全件を出し、中で下へスクロールする（User 2026-12-06） -->
     <div class="ht-page p1" aria-label="本日の状況">
     <!-- 本日の状況（以前の「今日のやること」と「店の今」を1枚に・User決定 2026-11-12・D-042）。
