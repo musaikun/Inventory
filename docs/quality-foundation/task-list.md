@@ -49,7 +49,6 @@ ownerと回避策を付けてWeb公開後へ送れる候補です。正式なrel
 | ID | P | 状態 | 担当 | 対象 | 詳細 |
 |---|---:|---|---|---|---|
 | PLAY-004 | P1 | 保留 | Claude Code | TWA、reviewer、store listing、screenshots | [PLAY-004.md](tasks/PLAY-004.md) |
-| SYNC-006 | P1 | 進行中 | Claude Code | 棚卸の同期で入力が消える・揃わない（でたらめ操作テストで見つけた）。見つけた10件は 0.329.2 までに全部直した。本番 Worker も反映済み（2027-01-01）。残りは実機の確認（User） | [SYNC-006.md](tasks/SYNC-006.md) |
 | DO-001 | P1 | 未着手 | Codex | 公開後の同期UX改善候補 | [DO-001.md](tasks/DO-001.md) |
 | ITEM-001 | P1 | 保留 | Claude Code | 品目に変わらない ID を持たせる（名前の変更・統合・テナントの配布の前提）。I-1〜I-3 実装済み（v0.222.0・migration 0038）。E2E 追加済み。I-1〜I-5 済み（v0.226.0・名前の変更と統合）。残り I-6（主キーを ID へ・公開の移行と合わせる） | [ITEM-001.md](tasks/ITEM-001.md) |
 | UX-001 | P1 | 進行中 | Claude Code | 画面ごとに使いやすさを確認する。ホームの明瞭性から | [UX-001.md](tasks/UX-001.md) |
