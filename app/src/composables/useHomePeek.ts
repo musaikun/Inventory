@@ -21,7 +21,7 @@ export function useHomePeek(bodyEl: Ref<HTMLElement | null>, page: Ref<number>) 
   function play(el: HTMLElement) {
     done()
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const to = `translateX(${page.value ? SHIFT : -SHIFT}%)`, easing = calm ? 'step-end' : 'cubic-bezier(.4,0,.2,1)'
+    const to = `translateX(-${SHIFT}%)`, easing = calm ? 'step-end' : 'cubic-bezier(.4,0,.2,1)'
     el.style.scrollSnapType = 'none'      // 動かしている間に、ブラウザが位置を直さないように
     anims = [...el.children].map(c => c.animate([{ transform: 'none', easing }, { transform: to, offset: .32, easing: 'linear' }, { transform: to, offset: .66, easing }, { transform: 'none' }], MS))
     void Promise.allSettled(anims.map(a => a.finished)).then(() => { el.style.scrollSnapType = ''; anims = [] })

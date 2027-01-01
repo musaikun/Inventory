@@ -1,7 +1,7 @@
 // 棚卸・発注の画面を離れる（composables/useLeaveSession.js）。セッション・同期の口は差し替え、
 // 離れる前にサーバーへ何を書き、書けなければ離れないこと、止める場面と破棄の予約を見る。
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, nextTick } from 'vue'
 
 const m = vi.hoisted(() => ({}))
 vi.mock('./useSession.js', () => ({
@@ -133,4 +133,12 @@ describe('useLeaveSession: 破棄・新しい棚卸', () => {
     expect(d._markSelfDissolve).toHaveBeenCalled()
     expect(m.calls).toEqual(['dissolve', 'reset', 'clearAudit'])
   })
+})
+
+it('ログインが切れたら、開いていた画面を閉じ、履歴に残った並びも忘れる', async () => {
+  setup()
+  d.homeTab.value = 'sessions'; d.settingsOpen.value = true; menu.showOrderSchedule.value = true
+  history.replaceState({ pt: 2, keys: ['settings'] }, '')
+  m.isAuthenticated.value = false; await nextTick()
+  expect([d.homeTab.value, d.settingsOpen.value, menu.showOrderSchedule.value, history.state]).toEqual(['home', false, false, null])
 })

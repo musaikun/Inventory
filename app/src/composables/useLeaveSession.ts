@@ -3,14 +3,17 @@
  * App.vue から移した（TS-001 段階A）。離れる前にサーバーへ状態を書き（完了は completed・途中は active）、
  * 書けなければ画面を離れない。完了の処理中・結果不明のあいだは止める。
  */
-import { computed, type Ref } from 'vue'
+import { computed, watch, type Ref } from 'vue'
 import { useSession } from './useSession.js'
 import { useInventory } from './useInventory.js'
 import { useHistory } from './useHistory.js'
 import { useSync, broadcastSessionStart, clearAuditLog, captureSyncConnection, isSyncConnectionStale } from './useSync.js'
 import { isAuthenticated } from './useAuth.js'
+import { forgetScreens } from './nav.js'
+import { staffPageOpen } from './staffNav.js'
+import { aiMenuOpen } from './aiMenu.js'
 import { canDiscardSession } from './sessionRights.js'
-import { pendingDiscardId, pendingDiscardConfirmed } from './appMenuState.js'
+import { pendingDiscardId, pendingDiscardConfirmed, showOrderSchedule } from './appMenuState.js'
 import { completionErrorMessage, COMPLETION_STOCK } from '../services/sessionCompletion.js'
 import type { CompletionRequestLike } from './useRoomLifecycle.js'
 import { sessionMode, orderDraft } from './sessionScreenState.js'
@@ -50,6 +53,19 @@ const _res = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
 
 // 棚卸を離れてホームへ返す（_goHomeMain）
 function _useGoHomeMain({ currentView, homeTab, dashboardOpen, settingsOpen, historyOpen, ordersOpen }: LeaveSessionDeps): () => void {
+  /** ホームの上に開いている画面を全部閉じる（開いている印はモジュール側にあり、画面を跨いで残る） */
+  function _closeHomePages(): void {
+    homeTab.value = 'home'
+    for (const open of [dashboardOpen, settingsOpen, historyOpen, ordersOpen]) open.value = false
+  }
+  // ログアウト（別の端末のログインで切れたときも）: 開いていた画面を忘れ、次のログインはホームから（User 2027-01-01）。
+  // 画面が外れてから忘れる（開いている層が履歴を書き直さないように）
+  watch(isAuthenticated, on => {
+    if (on) return
+    _closeHomePages()
+    for (const open of [staffPageOpen, aiMenuOpen, showOrderSchedule]) open.value = false
+    forgetScreens()
+  }, { flush: 'post' })
   /**
    * 棚卸セッションを離れてホームへ返す。**ホームタブ**で開く（開始もホームのショートカットから・User決定 2026-10-10）。
    *
@@ -62,20 +78,8 @@ function _useGoHomeMain({ currentView, homeTab, dashboardOpen, settingsOpen, his
     // 一覧はホスト側の面（過去の棚卸・履歴・削除・データ管理への入口）で、
     // 招待リンクで入っただけの端末を通してよい場所ではない。
     // 認証していない端末はランディングへ返す（ゲストの出口はここ）。
-    if (!isAuthenticated.value) {
-      dashboardOpen.value = false
-      settingsOpen.value = false
-      historyOpen.value = false
-      ordersOpen.value = false
-      currentView.value = 'landing'
-      return
-    }
-    homeTab.value = 'home'
-    dashboardOpen.value = false
-    settingsOpen.value = false
-    historyOpen.value = false
-    ordersOpen.value = false
-    currentView.value = 'sessions'
+    _closeHomePages()
+    currentView.value = isAuthenticated.value ? 'sessions' : 'landing'
   }
   return _goHomeMain
 }
