@@ -15,7 +15,7 @@ import { isRecord } from './configShape.js'
 
 export const TEMPLATE_NAME_MAX = 60
 export const KIND_ICON: Record<string, string> = { task: 'date', checklist: 'clipboard', routine: 'repeat', progress: 'hourglass', someday: 'inbox' }   // 線のアイコンの名前（LineIcon）
-export const KIND_LABEL: Record<string, string> = { task: 'やること', checklist: 'チェック表', routine: '繰り返し', progress: '進行中', someday: '日付なし' }
+export const KIND_LABEL: Record<string, string> = { task: 'タスク', checklist: 'チェック表', routine: '繰り返し', progress: '進行中', someday: '日付なし' }
 
 export interface TemplateItem { id?: string, text: string, [k: string]: unknown }
 export interface TemplateData { items?: TemplateItem[], [k: string]: unknown }
@@ -79,11 +79,17 @@ export async function pullTemplates(): Promise<boolean> {
   return true
 }
 
-/** 同じ種類・同じ名前のお気に入りがあるか（二重に入れない） */
-export function findTemplate(kind: string, name: unknown): TaskTemplate | null {
-  const n = String(name ?? '').trim()
-  return templates.value.find(t => t.kind === kind && t.name === n) ?? null
-}
+/**
+ * 業務をまるごと入れたお気に入りか。チェック表（項目の並びだけ）も同じ表に入っている（kind が checklist）。
+ * 担当を持つのは、業務から入れたものだけ
+ */
+export const isFavorite = (t: TaskTemplate): boolean => t.kind !== 'checklist' || isRecord(t.data?.assign)
+const _same = (t: TaskTemplate, name: unknown) => t.name === String(name ?? '').trim().slice(0, TEMPLATE_NAME_MAX)
+const _repeats = (kind: string) => kind === 'routine' || kind === 'checklist'
+/** 同じ名前のお気に入り（二重に入れない）。繰り返しと、1回の業務（今日・進行中・いつか）は分けて探す */
+export const findFavorite = (name: unknown, repeats: boolean): TaskTemplate | null => templates.value.find(t => isFavorite(t) && _repeats(t.kind) === repeats && _same(t, name)) ?? null
+/** 同じ名前のチェック表 */
+export const findSheet = (name: unknown): TaskTemplate | null => templates.value.find(t => !isFavorite(t) && _same(t, name)) ?? null
 
 async function _send(t: TaskTemplate, prev: TaskTemplate | null | undefined): Promise<TaskTemplate> {
   const i = _data.list.findIndex(x => x.id === t.id)
@@ -103,12 +109,12 @@ async function _send(t: TaskTemplate, prev: TaskTemplate | null | undefined): Pr
   }
 }
 
-/** お気に入りに入れる。同じ種類・名前があれば中身を新しくする */
+/** お気に入りに入れる。同じ名前があれば中身を新しくする */
 export function addTemplate(kind: string, name: unknown, data: TemplateData = {}): Promise<TaskTemplate> {
   if (!canAddTemplate.value) return Promise.reject(new Error('お気に入りを足す権限がありません'))
   const n = String(name ?? '').trim().slice(0, TEMPLATE_NAME_MAX)
   if (!n) return Promise.reject(new Error('名前を入れてください'))
-  const prev = findTemplate(kind, n)
+  const prev = findFavorite(n, _repeats(kind))
   if (prev && !canEditTemplate(prev)) return Promise.resolve(prev)   // 人が入れた同じものがある（そのまま使う）
   const last = templates.value.reduce((m, t) => Math.max(m, t.sort ?? 0), 0)
   const t: TaskTemplate = {
@@ -128,7 +134,7 @@ export function saveChecklistTemplate(id: string | null, name: unknown, items: r
   if (!n) return Promise.reject(new Error('名前を入れてください'))
   const list = _cleanItems(items)
   if (!list.length) return Promise.reject(new Error('項目を1つ以上入れてください'))
-  if (!prev && findTemplate('checklist', n)) return Promise.reject(new Error('同じ名前のチェック表があります'))
+  if (!prev && findSheet(n)) return Promise.reject(new Error('同じ名前のチェック表があります'))
   return _send(_checklistTemplate(prev ?? null, n, list), prev)
 }
 /** 項目（id を整え、文面の空は落とし、50件まで） */
@@ -148,8 +154,15 @@ function _checklistTemplate(prev: TaskTemplate | null, name: string, list: { id:
     createdAt: prev?.createdAt ?? _now(), updatedAt: _now(),
   }
 }
-/** チェック表（項目のあるひな形） */
-export const checklistTemplates = computed(() => templates.value.filter(t => t.kind === 'checklist' && t.data?.items?.length))
+/** チェック表（項目のあるひな形。業務から入れたお気に入りは除く） */
+export const checklistTemplates = computed(() => templates.value.filter(t => !isFavorite(t) && t.data?.items?.length))
+/** 名前を変える（作った人と管理者） */
+export function renameTemplate(id: string, name: unknown): Promise<TaskTemplate> {
+  const prev = _data.list.find(x => x.id === id), n = String(name ?? '').trim().slice(0, TEMPLATE_NAME_MAX)
+  if (!prev || !canEditTemplate(prev)) return Promise.reject(new Error('直せるのは、作った人と管理者だけです'))
+  if (!n) return Promise.reject(new Error('名前を入れてください'))
+  return _send({ ...prev, name: n, updatedAt: _now() }, prev)
+}
 export function removeTemplate(id: string): Promise<TaskTemplate> {
   const prev = _data.list.find(x => x.id === id)
   if (!prev || !canEditTemplate(prev)) return Promise.reject(new Error('このお気に入りを外すのは、作った人と管理者だけです'))

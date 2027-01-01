@@ -1,22 +1,20 @@
 <script setup lang="ts">
-/** 業務の詳細の「作業の流れ」: 開始・差し戻し・対応不要で終了と、その取り消し（UX-001・モックの more）。対応する Worker のときだけ出す */
+/** 業務の詳細の「作業の流れ」: 開始・差し戻し・対応不要で終了と、関係する知らせ（UX-001・モックの more）。対応する Worker のときだけ出す。終了を戻すのは詳細の帯（taskUndo.ts） */
 import { computed } from 'vue'
 import { askText } from '../composables/askConfirm.js'
-import { currentStaff, isAdmin, isAuthenticated } from '../composables/useAuth.js'
+import { canManageFlow, flowUsable } from '../composables/taskUndo.js'
 import { isMeId } from '../composables/useDeviceId.js'
-import { isAssignedToMe, isAutoTask, isEvent, type Task } from '../composables/useTasks.js'
+import { isAssignedToMe, type Task } from '../composables/useTasks.js'
 import { useTaskAction } from '../composables/useTaskAction.js'
-import { hasFlow, isReturned } from '../services/taskFlow.js'
+import { isReturned } from '../services/taskFlow.js'
 
 const props = defineProps<{ task: Task, canEdit?: boolean, part?: 'top' | 'assign' | 'more' }>()   // part: 詳細で、知らせと開始（top）／差し戻し（assign）／終了（more）に分ける
 const emit = defineEmits<{ assign: [] }>()
 const { busy, act, toastMsg, toastShow, toastType } = useTaskAction()
 const top = computed(() => !props.part || props.part === 'top')
 const back = computed(() => canReturn.value && (!props.part || props.part === 'assign'))
-const closable = computed(() => manage.value && !props.task.doneAt && (!props.part || props.part === 'more'))
-const usable = computed(() => { const t = props.task; return hasFlow(t) && isAuthenticated.value && !t.deletedAt && !t.kind && !t.visibility && t.assign !== 'all' && !isAutoTask(t) && !isEvent(t) })
-const creator = computed(() => isMeId(props.task.createdById) || !currentStaff.value)
-const manage = computed(() => usable.value && (creator.value || isAdmin.value))
+const closable = computed(() => canManageFlow(props.task) && !props.task.doneAt && (!props.part || props.part === 'more'))
+const usable = computed(() => flowUsable(props.task))
 const mine = computed(() => usable.value && isAssignedToMe(props.task) && !props.task.doneAt)
 const canStart = computed(() => mine.value && !props.task.startedAt && !props.task.progress)
 const canReturn = computed(() => mine.value && (!props.task.handoff || props.task.handoff === 'none') && (props.task.claimed ? !!props.task.startedAt : !isMeId(props.task.createdById)))
@@ -47,7 +45,6 @@ const close = () => run('close', '対応不要で終了しました', { title: '
   <div v-if="top && usable && task.closedAt" class="tf note">
     <strong>対応不要で終了</strong>
     <p v-if="task.closeReason">{{ task.closeReason }}</p>
-    <button v-if="manage" type="button" class="pri" :disabled="busy" @click="run('revive', '元に戻しました')">元に戻す</button>
   </div>
   <button v-if="top && canStart" type="button" class="tf-start" :disabled="busy" @click="start">作業を開始</button>
   <div v-if="back || closable" class="tf acts">
@@ -60,7 +57,7 @@ const close = () => run('close', '対応不要で終了しました', { title: '
 .note { background: #fff6e6; color: #5f3700; padding: 10px 14px; border-radius: 14px; font-size: 14px; }
 .note p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note .pri { min-height: 44px; border: 0; border-radius: 10px; padding: 0 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
-.tf-start { min-height: 46px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.tf-start { min-height: 46px; padding: 0 16px; white-space: nowrap; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .acts button { min-height: 44px; padding: 0 12px; border: 1px solid var(--border, #d6e6ea); border-radius: 10px; background: var(--surface, #fff); color: #303130; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
 button:disabled { opacity: .5; }

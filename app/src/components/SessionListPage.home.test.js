@@ -139,7 +139,7 @@ describe('ホームの骨組み', () => {
     expect(head()).toBe('0 / 2 済み')
     expect(left()).toContain('元栓')
     await click(btn(box, 'すべての繰り返しの実施記録'))
-    await vi.waitFor(() => expect(document.querySelector('.wh select')?.value).toBe('table'))
+    await vi.waitFor(() => expect(document.querySelector('.wp select')?.value).toBe('table'))
     shopCode.value = ''
   }, 15000)
 
@@ -417,11 +417,11 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(host.querySelector('.ht-fab.add[aria-label="業務を追加"]')).not.toBeNull()
     await click(host.querySelector(`.ht-card[data-key="${t.id}"] .ht-nm`))
     expect(sub('業務'), '業務の一覧は通らない').toBeNull()
-    const td = document.body.querySelector('.td.pt-page')
+    const td = document.body.querySelector('.wp')
     expect(td, 'その業務の詳細').not.toBeNull()
     expect(td.textContent).toContain('揚げ油の交換')
-    await click(td.querySelector('.td-back'))
-    expect(document.body.querySelector('.td.pt-page')).toBeNull()
+    await click(td.querySelector('.wd-back'))
+    expect(document.body.querySelector('.wp')).toBeNull()
     await click(host.querySelector('.ht-fab.add'))
     const menu = document.body.querySelector('.new-shade')
     await click(menu)
@@ -526,17 +526,17 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(btn(hh.querySelector('.hh-h'), '戻る'))
     expect(host.querySelector('.hh')).toBeNull()
     await click(shortcut('業務管理'))
-    const wh = host.querySelector('.wh')
-    await click(btn(wh, '履歴'))
-    expect(wh.querySelector('.dh.embedded')).not.toBeNull()
+    const wh = document.body.querySelector('.wp')
+    await click(btn(wh, '完了履歴'))
+    expect(wh.querySelector('.dh')).not.toBeNull()
     await click(btn(wh, '削除済み'))
     const row = wh.querySelector(`.hh-gone[data-id="${t.id}"]`)
     expect(row.textContent).toContain('ゴミ出し')
     expect(row.querySelector('.ktag.task')).not.toBeNull()
     await click(btn(row, '元に戻す'))
     expect(T.aliveTasks.value.some(x => x.id === t.id)).toBe(true)
-    await click(btn(wh.querySelector('.wh-h'), '戻る'))
-    expect(host.querySelector('.wh')).toBeNull()
+    await click(wh.querySelector('.wd-back'))
+    expect(document.body.querySelector('.wp')).toBeNull()
   })
   it('履歴は横に払っても種類が変わる（面が横につながる・D-066）', async () => {
     await mountPage()
@@ -613,9 +613,9 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(sc.map(b => b.querySelector('b').textContent)).toEqual(['品目・在庫', '棚卸', '発注', '品目整理', '帳票', '取り込み', '業務管理', 'チェック表', 'スタッフ', 'レポート', '在庫の履歴', '設定', 'AI とつなぐ', 'LINE bot', 'HACCP'])
     expect([...host.querySelectorAll('.ht-menu h2')].map(h => h.textContent)).toEqual(['在庫', '業務', '記録・設定', '準備中'])   // 見出しで分ける（User 2026-12-24）。AI とつなぐは押せるまま「準備中」に（User 2027-01-01）。LINE bot・HACCP は仮（グレー・押せない・2026-11-30）
     expect(sc.slice(-2).every(b => b.disabled && b.classList.contains('soon'))).toBe(true)
-    // 見出しは出さない。2画面は横に払って切り替える。タブ（ホーム｜メニュー）は読み上げ・キーボード用（D-066）
+    // 見出しは出さない。2画面は横に払って切り替える。右上のボタンでも（D-066）
     expect(host.querySelector('.ht-sec')).toBeNull()
-    expect([...host.querySelectorAll('.ht-modes [role="tab"]')].map(b => b.textContent)).toEqual(['ホーム', 'メニュー'])
+    expect(host.querySelector('.ht-sw-b').textContent).toBe('メニュー')
     expect(host.querySelector('.ht-sc small')).toBeNull()   // 説明文は出さない（User決定 2026-10-26）
     await openSub('品目・在庫')
     expect(sub('品目・在庫')).not.toBeNull()

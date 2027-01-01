@@ -1,0 +1,81 @@
+// 業務の詳細（全面・開いたままの帯・重なり → UX-07）。狭い画面（360px）で確かめる
+import { test, expect } from '@playwright/test'
+import { acceptDialogs, registerStore } from './helpers.js'
+import { api, newStaff } from './core/client.js'
+
+test.use({ viewport: { width: 360, height: 640 } })
+
+test('詳細の帯: 外を触っても閉じない・引き上げ・書く間は隠れる・戻るは1枚ずつ', async ({ page }) => {
+  acceptDialogs(page)
+  await page.goto('/')
+  await registerStore(page, '詳細の店')
+  const [code, token] = await page.evaluate(() => [localStorage.getItem('_shop_code'), localStorage.getItem('_auth_token')])
+  const date = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+  await api('POST', `/store/${code}/tasks`, { token, body: { id: 'wd1', text: '牛乳の発注', date, assign: 'anyone', note: '2箱', updatedAt: new Date().toISOString() } })
+  await page.reload()
+  await page.locator('.ht-nm', { hasText: '牛乳の発注' }).first().tap()
+  const wp = page.locator('.wp').last(), grip = wp.locator('.wd-grip'), copy = wp.locator('[data-k=copy]')
+  await expect(wp.locator('[data-k=edit]')).toBeInViewport({ ratio: 1 })
+  await expect(copy).not.toBeInViewport()
+  await grip.tap()
+  await expect(copy).toBeInViewport({ ratio: 1 })
+  expect(await wp.locator('.wp-body').evaluate(b => { b.scrollTop = b.scrollHeight; const f = b.querySelector('.task-files').getBoundingClientRect(); b.scrollTop = 0; return f.bottom }), '中身の終わりまで、帯の上に送れる').toBeLessThanOrEqual(await wp.locator('.wd').evaluate(d => d.getBoundingClientRect().top))
+  await wp.locator('h2').tap()
+  await expect(copy, '外を触っても開いたまま').toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.wp *')].every(e => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= -1 && r.right <= innerWidth + 1) })), '横にはみ出さない').toBe(true)
+  await grip.tap()
+  await expect(copy).not.toBeInViewport()
+
+  await wp.getByLabel('メモに追記').tap()
+  await expect(wp.locator('[data-k=edit]'), '書いている間は帯を隠す').not.toBeInViewport()
+  await page.evaluate(() => document.activeElement.blur())
+  await expect(wp.locator('[data-k=edit]')).toBeInViewport({ ratio: 1 })
+
+  // お気に入りに入れて、シートを閉じても詳細に残る。編集の上からの戻るは1枚ずつ
+  await grip.tap()
+  await wp.locator('[data-k=fav]').tap()
+  await page.getByRole('button', { name: /お気に入りに入れる/ }).tap()
+  await expect(wp.locator('[data-k=fav]')).toContainText('登録済み')
+  await wp.locator('[data-k=edit]').tap()
+  const form = page.getByRole('dialog', { name: 'タスク編集' })
+  await expect(form).toBeVisible()
+  await page.goBack(); await expect(form).toBeHidden(); await expect(wp).toBeVisible()
+  await page.goBack(); await expect(page.locator('.wp')).toHaveCount(0)
+})
+
+test('詳細の帯の「済みを戻す」: 保存したあとでも、押すと戻る。ほかの人の分は理由を付けて戻す', async ({ page }) => {
+  acceptDialogs(page)
+  await page.goto('/')
+  await registerStore(page, '戻す店')
+  const [code, token] = await page.evaluate(() => [localStorage.getItem('_shop_code'), localStorage.getItem('_auth_token')])
+  const date = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10), url = `/store/${code}/tasks`
+  const task = (id, text) => ({ id, text, date, assign: 'anyone', updatedAt: new Date().toISOString() })
+  const server = async id => (await api('GET', url, { token })).body.find(t => t.id === id)
+  const staff = await newStaff(code, token, '田中')
+  await api('POST', url, { token, body: task('u1', '牛乳の発注') })
+  await api('POST', url, { token, body: task('u2', '床の掃除') })
+  const u2 = await server('u2')
+  expect((await api('POST', url, { token: staff.token, body: { ...u2, doneAt: new Date().toISOString(), doneBy: '田中', baseUpdatedAt: u2.updatedAt } })).status).toBe(200)
+  await page.reload()
+  await page.locator('.ht-nm', { hasText: '牛乳の発注' }).first().tap()
+  const wp = page.locator('.wp').last(), done = wp.locator('[data-k=done]')
+  await done.tap()
+  await expect(done).toContainText('済みを戻す')
+  await expect.poll(async () => !!(await server('u1')).doneAt).toBe(true)
+  await page.waitForTimeout(1000)   // サーバーの返事が画面に入ったあと
+  await expect(wp.getByRole('button', { name: /戻す/ }), '戻すボタンは帯の1つだけ').toHaveCount(1)
+  await done.tap()
+  await expect(done).toContainText('済みにする')
+  await expect.poll(async () => (await server('u1')).doneAt ?? null).toBeNull()
+  await wp.locator('.wd-back').tap()
+
+  await page.evaluate(() => history.replaceState({ pt: 2, keys: ['task:u2'] }, ''))
+  await page.reload()
+  await expect(done).toContainText('済みを戻す')
+  await done.tap()
+  await page.getByRole('button', { name: '理由を付けて未完了に戻す' }).tap()
+  await page.getByPlaceholder('未完了に戻す理由').fill('やり直し')
+  await page.getByRole('button', { name: '戻す', exact: true }).tap()
+  await expect(done).toContainText('済みにする')
+  expect((await server('u2')).doneAt ?? null).toBeNull()
+})

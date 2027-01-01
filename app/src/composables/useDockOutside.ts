@@ -9,7 +9,7 @@ const MOVE_PX = 16      // これだけ動いたら、上下か左右かを決�
 const HOLD_MS = 400     // これより長く押したら押したことにしない（行の長押しのメニュー → useHold）
 
 export function useDockOutside(o: { active: () => boolean, close: () => void }) {
-  const hit = (e: Event) => o.active() && !(e.target instanceof Element && e.target.closest('.dk, .ht-modes'))
+  const hit = (e: Event) => o.active() && !(e.target instanceof Element && e.target.closest('.dk, .ht-sw'))
   let from: { x: number, y: number, t: number } | null = null
   return {
     touchstart(e: TouchEvent) {

@@ -21,7 +21,7 @@ const tab = async label => { [...root().querySelectorAll('.dh-seg button')].find
 async function mount() {
   const { default: View } = await import('./DoneHistory.vue')
   const host = document.createElement('div'); document.body.appendChild(host)
-  app = createApp({ render: () => h(View, { onOpenProgress: t => events.push(['progress', t.id]), onClose: () => events.push(['close']) }) })
+  app = createApp({ render: () => h(View, { onOpen: t => events.push(t.id) }) })
   app.mount(host); await tick()
 }
 beforeEach(async () => {
@@ -68,7 +68,6 @@ describe('DoneHistory', () => {
     await vi.waitFor(() => expect(items()).toEqual(['仕込み表の確認', '製氷機の修理', '手順の確認', '換気扇の掃除']))
     expect(root().querySelector('.dh-sum').textContent).toContain('4件')
     expect(root().querySelector('.dh-sum').textContent).toContain('全員完了 1')
-    expect(root().querySelector('[data-id=g1] .dh-undo')).toBeNull()
     await pickSel('種類', 'group'); expect(items()).toEqual(['手順の確認'])
   })
 
@@ -78,10 +77,12 @@ describe('DoneHistory', () => {
     expect(items()).toEqual(['仕込み表の確認', '製氷機の修理', '換気扇の掃除'])
   })
 
-  it('進行中だったものは押すと経過を開く', async () => {
+  it('行を押すと、どの業務も詳細を開く', async () => {
     await mount()
+    expect(root().querySelectorAll('.dh-it button')).toHaveLength(3)   // 戻すボタンは行に置かない（詳細の帯だけ）
     root().querySelector('.dh-it[data-id="c"] .dh-main').click(); await tick()
-    expect(events).toEqual([['progress', 'c']])
+    root().querySelector('.dh-it[data-id="a"] .dh-main').click(); await tick()
+    expect(events).toEqual(['c', 'a'])
   })
 
   it('3か月・1年はサーバーから取り寄せて足す（端末の分と同じものは重ねない）', async () => {
@@ -103,22 +104,5 @@ describe('DoneHistory', () => {
     await tab('1年')
     expect(root().querySelector('.dh-note.warn').textContent).toContain('端末にある分だけ')
     expect(items()).toHaveLength(3)
-  })
-})
-
-describe('ProgressSheet — 済んだもの', () => {
-  it('済んだ進行中は「済み」と出し、状態・経過の書き込み・直す・消すを出さない', async () => {
-    const { default: Sheet } = await import('./ProgressSheet.vue')
-    const host = document.createElement('div'); document.body.appendChild(host)
-    const t = { id: 'c', date: key(40), text: '製氷機の修理', progress: 'doing', deadline: null, doneAt: iso(2, 18), doneBy: '田中', createdAt: iso(40), createdBy: 'オーナー', assign: 'anyone', steps: [] }
-    app = createApp({ render: () => h(Sheet, { task: t }) }); app.mount(host); await tick()
-    const ps = document.body.querySelector('.ps')
-    expect(ps.querySelector('.ps-done').textContent).toContain('済み')
-    expect(ps.querySelector('.ps-done').textContent).toContain('田中')
-    expect(ps.querySelector('.ps-seg')).toBeNull()
-    expect(ps.querySelector('textarea[aria-label="経過"]')).toBeNull()
-    expect(ps.querySelector('.ps-edit')).toBeNull()
-    expect(ps.querySelector('.ps-del')).toBeNull()
-    expect(ps.textContent).toContain('未定')
   })
 })

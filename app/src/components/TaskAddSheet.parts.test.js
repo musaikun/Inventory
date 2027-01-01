@@ -285,7 +285,7 @@ describe('同じやることがもうあるとき', () => {
     expect(readDraft('auto')).toBeNull()
   })
 
-  it('同日同名でも確認を挟まず追加する', async () => {
+  it('訊いて、やめれば足さない。それでも足すなら足す（SYNC-1・User 2027-01-01 に戻した）', async () => {
     await mount()
     await type(nameIn(), '冷蔵庫の温度'); await click(go())
     expect(events.filter(e => e === 'close')).toHaveLength(1)
@@ -294,7 +294,12 @@ describe('同じやることがもうあるとき', () => {
     await type(nameIn(), '冷蔵庫の温度')
     const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await click(go())
-    expect(ask).not.toHaveBeenCalled()
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('「冷蔵庫の温度」はもうあります'))
+    expect((await tasks()).filter(x => x.text === '冷蔵庫の温度')).toHaveLength(1)
+    expect(events).toEqual([])
+    expect(go().disabled).toBe(false)                 // 押せる状態に戻る
+    ask.mockReturnValue(true)
+    await click(go())
     expect((await tasks()).filter(x => x.text === '冷蔵庫の温度')).toHaveLength(2)
     expect(events).toContain('close')
   })

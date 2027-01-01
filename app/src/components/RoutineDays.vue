@@ -66,7 +66,7 @@ const title = computed(() => `${props.historyOf.name ?? ''}の記録`)
 </template>
 
 <style scoped>
-.cp { position: fixed; inset: 0; z-index: 115; background: var(--bg); display: flex; flex-direction: column; }
+.cp { position: fixed; inset: 0; z-index: 120; background: var(--bg); display: flex; flex-direction: column; }
 .cp-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .cp-top b { flex: 1; text-align: center; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-back { border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: var(--primary); cursor: pointer; padding: 6px 0; min-width: 64px; text-align: left; }

@@ -12,5 +12,6 @@ export default defineConfig({
   retries: 0,
   reporter: 'list',
   outputDir: './.shots/test-results',
-  use: { ...base.use, trace: 'off', screenshot: 'off' },
+  // 1つの操作が見つからないまま、全体の時間を使い切らない
+  use: { ...base.use, actionTimeout: 10_000, trace: 'off', screenshot: 'off' },
 })

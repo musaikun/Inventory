@@ -11,7 +11,8 @@ async function click(el) { el.dispatchEvent(new MouseEvent('click', { bubbles: t
 const card = label => [...host.querySelectorAll('.ht-sc')].find(b => b.querySelector('b').textContent === label)
 const sheet = () => document.body.querySelector('.ht-sh')
 const sheetBtn = label => [...document.body.querySelectorAll('.ht-sh button')].find(b => b.textContent.includes(label))
-const tab = label => [...host.querySelectorAll('.ht-modes [role="tab"]')].find(b => b.textContent === label)
+const sw = () => host.querySelector('.ht-sw-b')   // 行き先の名前が出る
+const tip = () => host.querySelector('.ht-tip')
 const bg = () => host.querySelector('.ht-bg')
 async function mountTop(props = {}) {
   const { default: HomeTop } = await import('./HomeTop.vue')
@@ -126,41 +127,44 @@ describe('背景', () => {
 })
 
 describe('2画面（本日の状況・メニュー）', () => {
+  const widen = () => { const body = host.querySelector('.ht-body'); Object.defineProperty(body, 'clientWidth', { configurable: true, value: 400 }); return body }
   it('ホームから始める。棚卸などから戻ったときは、いた方のまま', async () => {
     const { homePage } = await import('../composables/nav.js')
     await mountTop()
-    expect(tab('ホーム').getAttribute('aria-selected')).toBe('true')
+    expect(sw().textContent).toBe('メニュー')
     app.unmount(); host.remove()
     homePage.value = 1
     await mountTop()
-    expect(tab('メニュー').getAttribute('aria-selected')).toBe('true')
+    expect(sw().textContent).toBe('ホーム')
     homePage.value = 0
   })
-  it('横に払うと切り替わる。払っている途中はタブの線がついてくる', async () => {
-    vi.useFakeTimers()
+  it('右上のボタンで行き来する', async () => {
     await mountTop()
-    expect(tab('ホーム').getAttribute('aria-selected')).toBe('true')
-    const body = host.querySelector('.ht-body')
-    Object.defineProperty(body, 'clientWidth', { configurable: true, value: 400 })
-    body.scrollLeft = 300
-    body.dispatchEvent(new Event('scroll')); await tick()
-    expect(tab('メニュー').getAttribute('aria-selected')).toBe('true')
-    expect(host.querySelector('.mt-bar').classList.contains('drag')).toBe(true)
-    vi.advanceTimersByTime(100); await tick()
-    expect(host.querySelector('.mt-bar').classList.contains('drag')).toBe(false)
-    body.scrollLeft = 100
-    body.dispatchEvent(new Event('scroll')); await tick()
-    expect(tab('ホーム').getAttribute('aria-selected')).toBe('true')
-  })
-  it('タブを押すとその画面の位置へ動かす', async () => {
-    await mountTop()
-    const body = host.querySelector('.ht-body')
-    Object.defineProperty(body, 'clientWidth', { configurable: true, value: 400 })
-    const to = []
-    body.scrollTo = o => to.push(o.left)
-    await click(tab('メニュー'))
-    await click(tab('ホーム'))
+    const body = widen(), to = []
+    body.scrollTo = o => { to.push(o.left); body.scrollLeft = o.left; body.dispatchEvent(new Event('scroll')) }
+    await click(sw())
+    expect(sw().textContent).toBe('ホーム')
+    await click(sw())
     expect(to).toEqual([400, 0])
+  })
+  it('品目がまだ無い店では、用意の案内を先にして吹き出しを重ねない', async () => {
+    await mountTop({ firstRun: true })
+    expect(host.querySelector('.ht-first')).not.toBeNull()
+    expect(tip()).toBeNull()
+  })
+  it('吹き出しは、メニューを開くまで出す。払って開いても消え、次からは出ない', async () => {
+    await mountTop()
+    expect(tip().textContent).toContain('メニューはここ')
+    app.unmount(); host.remove()
+    await mountTop()
+    expect(tip(), '開いていなければ次も出す').not.toBeNull()
+    const body = widen()
+    body.scrollLeft = 300; body.dispatchEvent(new Event('scroll')); await tick()
+    expect(sw().textContent).toBe('ホーム')
+    body.scrollLeft = 0; body.dispatchEvent(new Event('scroll')); await tick()
+    app.unmount(); host.remove()
+    await mountTop()
+    expect(tip()).toBeNull()
   })
 })
 

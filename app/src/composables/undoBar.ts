@@ -1,8 +1,10 @@
 // 画面の下に短く出す「元に戻す」（業務の長押しメニュー・詳細の早い操作）。出すのは UndoBar.vue・1つだけ
-import { shallowRef } from 'vue'
+import { reactive, shallowRef } from 'vue'
 
 export interface UndoOffer { text: string, back: () => unknown, label: string }
 export const undoBar = shallowRef<UndoOffer | null>(null)
+/** 開いている帯の見えている高さ（重なった順。WorkDock が入れる） */
+export const undoDocks = reactive<{ h: number }[]>([])
 let _t: ReturnType<typeof setTimeout> | undefined
 export function clearUndoBar(): void { clearTimeout(_t); undoBar.value = null }
 export function offerUndoBar(text: string, back: () => unknown, label = '元に戻す'): void {

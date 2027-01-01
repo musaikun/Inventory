@@ -1,7 +1,7 @@
 {
-  "about": "CODE-04: 残りかすの数の基準値（初回の測定 2027-01-01・scripts/health/leftovers.mjs）。減ったら同じ commit で下げる。上げるのは基準を緩める変更（User の承認）。種類ごとに比べる（片方の減りで片方の増えを隠さない）。初回: testOnlyExports 1 は findSameTask（同じ日に同じ文面の業務を足すときの確かめ。d1ba2b7f で呼び出しが外れ、sync-spec.md には残っている。戻すか消すかは User の判断待ち）、dupBlocks 8 は画面の CSS の重なり、docNames 6 は外の名前（tsconfig の allowJs・MCP の登録の欄）",
+  "about": "CODE-04: 残りかすの数の基準値（初回の測定 2027-01-01・scripts/health/leftovers.mjs）。減ったら同じ commit で下げる。上げるのは基準を緩める変更（User の承認）。種類ごとに比べる（片方の減りで片方の増えを隠さない）。初回: testOnlyExports 1 は findSameTask（同じ日に同じ文面の業務を足すときの確かめ。d1ba2b7f で呼び出しが外れていた）。User「確かめを戻そう」2027-01-01 で戻して 1 → 0。dupBlocks 8 は画面の CSS の重なり、docNames 6 は外の名前（tsconfig の allowJs・MCP の登録の欄）",
   "measured_at": "2027-01-01",
-  "testOnlyExports": 1,
+  "testOnlyExports": 0,
   "dupBlocks": 8,
   "unusedCss": 0,
   "docNames": 6

@@ -3,7 +3,7 @@
 // 2回目が1回目を消した（bug-reports.md F-001）。別の端末から、D1 に2回分が別々に残っていることと、
 // 業務タブのその日の一覧で2件を別々に開けることを確かめる。
 import { test, expect } from '@playwright/test'
-import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQty, completeStocktake, overwriteQty, startAnotherStocktakeToday, apiGet, qtyCell } from './helpers.js'
+import { acceptDialogs, registerStore, login, startFirstStocktake, addItemWithQty, completeStocktake, overwriteQty, startAnotherStocktakeToday, apiGet, qtyCell, showHomePage } from './helpers.js'
 
 /** 業務のカレンダー → 今日（その日の記録が時刻順に並ぶ一覧） */
 async function openTodayList(page) {
@@ -14,7 +14,7 @@ async function openTodayList(page) {
     if (await dayBack.isVisible().catch(() => false)) await dayBack.click()
   } else {
     // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。ホームの面へ戻してから
-    await page.locator('.ht-modes').getByRole('tab', { name: 'ホーム', exact: true }).dispatchEvent('click'); await page.waitForTimeout(600)
+    await showHomePage(page, 'ホーム'); await page.waitForTimeout(600)
     await page.locator('.ht-fab.cal').click()
   }
   await page.locator('.jm-c.today').click()   // 今日のマス（数字で探すと月の境目で前月の同じ日を拾う）

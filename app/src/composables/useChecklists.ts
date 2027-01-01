@@ -250,6 +250,12 @@ export function setRoutineOption(id: string, fields: { endDate?: string, allowSk
   if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この繰り返しを編集できるのは、作った人と管理者だけです'))
   return _send({ ...prev, ...fields, updatedAt: _now() }, prev)
 }
+/** 項目だけを入れ替える（チェック表を付ける・替える。UX-001） */
+export function setChecklistItems(id: string, items: readonly { id: string, text: string }[]): Promise<Checklist> {
+  const prev = _data.lists.find(x => x.id === id)
+  if (!prev || !canReviseChecklist(prev)) return Promise.reject(new Error('この繰り返しを編集できるのは、作った人と管理者だけです'))
+  return _send({ ...prev, items: _cleanItems(items), updatedAt: _now() }, prev)
+}
 export function removeChecklist(id: string): Promise<Checklist> {
   const prev = _data.lists.find(x => x.id === id)
   if (!prev || !canEditChecklist(prev)) return Promise.reject(new Error('この繰り返しを削除できるのは、作った人と管理者だけです'))

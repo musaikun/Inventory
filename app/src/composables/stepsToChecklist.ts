@@ -6,17 +6,18 @@
 import { computed, type Ref } from 'vue'
 import { isRecord } from './configShape.js'
 import { askText, notify } from './askConfirm.js'
-import { checklistTemplates, canAddTemplate, findTemplate, saveChecklistTemplate, TEMPLATE_NAME_MAX } from './useTemplates.js'
+import { checklistTemplates, canAddTemplate, findSheet, saveChecklistTemplate, TEMPLATE_NAME_MAX } from './useTemplates.js'
 
 type Steps = readonly unknown[] | null | undefined
 
 const _texts = (steps: Steps): string[] => (steps ?? []).map(s => String((isRecord(s) ? s['text'] : undefined) ?? '').trim()).filter(Boolean)
 
+/** 項目の並びが同じか（空は同じとみなさない） */
+export const sameSteps = (a: Steps, b: Steps): boolean => { const x = _texts(a).join('\n'); return !!x && x === _texts(b).join('\n') }
+
 /** 同じ項目（同じ順）のチェック表がもうあるか。チェック表から付けた手順には「残す」を出さない */
 export function checklistWithSameSteps(steps: Steps) {
-  const key = _texts(steps).join('\n')
-  if (!key) return null
-  return checklistTemplates.value.find(t => _texts(t.data?.items).join('\n') === key) ?? null
+  return checklistTemplates.value.find(t => sameSteps(t.data?.items, steps)) ?? null
 }
 
 /** 「チェック表として残す」を出すか */
@@ -37,7 +38,7 @@ export async function saveStepsAsChecklist(steps: Steps, defaultName: unknown = 
     initial: String(defaultName ?? '').slice(0, TEMPLATE_NAME_MAX),
     maxLength: TEMPLATE_NAME_MAX,
     ok: 'チェック表に入れる',
-    validate: (v: string) => (findTemplate('checklist', v) ? '同じ名前のチェック表があります' : ''),
+    validate: (v: string) => (findSheet(v) ? '同じ名前のチェック表があります' : ''),
   })
   if (!name) return null
   try {

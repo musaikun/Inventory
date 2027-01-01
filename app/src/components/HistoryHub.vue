@@ -199,7 +199,7 @@ const shownMoveDays = computed(() => moveDays.value.slice(0, shownDays.value))
 </template>
 
 <style scoped>
-/* 設定・レポートと同じく、ホームの上に重なる画面。中から開くシート（ProgressSheet など）は z-index 100 以上 */
+/* 設定・レポートと同じく、ホームの上に重なる画面。中から開くシート（TaskDetailPage など）は z-index 100 以上 */
 .hh { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--bg, #edf5f7); }
 .hh-h { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 10px; background: #fff; border-bottom: 1px solid #d6e6ea; }
 .hh-back, .hh-sp { width: 64px; }

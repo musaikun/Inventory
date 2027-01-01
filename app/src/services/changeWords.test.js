@@ -52,3 +52,22 @@ it('お休みの期間は日付で出す。途中で切れた記録は … に�
   expect(changeLines(row('[["2026-12-28","2027-01-03"],["2027-01-10","2027-01-10"]]'))).toEqual(['お休み なし → 12/28〜1/3、1/10'])
   expect(changeLines(row('[["2026-12-28","2027-'))).toEqual(['お休み なし → …'])
 })
+
+describe('英語の内部名を画面に出さない', () => {
+  const edit = (target, changes) => changeLines({ target, action: 'edit', id: '*', changes })
+  it('設定の項目は言葉で出す。並びや内部の印は名前だけ・同じ言葉は1行に', () => {
+    expect(edit('config', {
+      itemAdded: [null, null], axisGroupsA: [['冷蔵'], ['冷蔵', '冷凍']], axisNames: [['', ''], ['場所', '']], axisItemOrderA: ['["a","b…', ['a']],
+      orderSchedules: [[{ id: 'x' }], []], hiddenAuto: [[], ['a']], hiddenAt: [null, null], images: [null, 'ABC123/img_1'],
+    })).toEqual(['足した品目', '並べ方1の分類 冷蔵 → 冷蔵、冷凍', '並べ方の名前 なし → 場所', '並べ方1の順番', '発注スケジュール', '非表示', '写真 なし → あり'])
+  })
+  it('業務・繰り返しの値も言葉で出す', () => {
+    expect(edit('task', { category: [null, 'event'], visibility: [null, 'admins'], progress: ['doing', 'waiting'], assign: ['anyone', 'person'] }))
+      .toEqual(['種類 なし → 予定', '見える人 全員 → 管理者だけ', '進み 進行中 → 待ち', '担当 誰でも → 決まった人'])
+    expect(edit('checklist', { repeat: ['daily', 'weekly'] })).toEqual(['繰り返し 毎日 → 毎週'])
+  })
+  it('知らない名前が来ても英語のまま出さない', () => {
+    expect(targetWord('notice')).toBe('お知らせ')
+    expect([targetWord('newThing'), actionWord('newAct'), ...edit('task', { newField: [1, 2], progress: [null, 'newVal'] })].join()).not.toMatch(/new/)
+  })
+})

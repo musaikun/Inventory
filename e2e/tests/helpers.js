@@ -231,3 +231,9 @@ export async function inviteAndJoinStaff(browser, owner, name) {
   await expect(page.getByText(`参加が承認されました。${name}さん、ようこそ`)).toBeVisible()
   return { ctx, page }
 }
+
+/** ホームの2画面を、右上のボタンで切り替える（ボタンには行き先の名前が出る。もうその画面なら押さない） */
+export async function showHomePage(page, name) {
+  const b = page.locator('.ht-sw-b')
+  if ((await b.textContent()).trim() === name) await b.dispatchEvent('click')
+}

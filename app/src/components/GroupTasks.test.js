@@ -22,7 +22,7 @@ async function mount(groups){
   return {el,vm}
 }
 afterEach(()=>{app?.unmount();isAdmin.value=false;vi.resetAllMocks()})
-const sheet=()=>document.querySelector('.group-sheet')
+const sheet=()=>document.querySelector('.wp')
 it('一般スタッフは進捗率と自分の完了のみ。全員が終えても自分の完了を戻せる',async()=>{
   const {vm}=await mount([item])
   vm.show(item)
@@ -30,9 +30,9 @@ it('一般スタッフは進捗率と自分の完了のみ。全員が終えて�
   expect(sheet().textContent).toContain('50%')
   expect(sheet().querySelector('.member')).toBeNull()
   apiFetch.mockResolvedValueOnce({ok:true}).mockResolvedValue({actor:'a',groups:[{...item,percent:100,mine:{done:true,version:1}}]})
-  sheet().querySelector('.primary').click()
+  sheet().querySelector('[data-k=done]').click()
   expect(JSON.parse(apiFetch.mock.calls.find(c=>c[1]?.method==='POST')[1].body).groupTask).toEqual({op:'mark',actor:'a',id:'x',done:true,version:0})
-  await vi.waitFor(()=>expect(sheet().textContent).toContain('自分の完了を戻す'))
+  await vi.waitFor(()=>expect(sheet().textContent).toContain('自分の分を戻す'))
 })
 it('管理者には未完了者と完了時刻。権限変更で閉じて破棄',async()=>{
   isAdmin.value=true

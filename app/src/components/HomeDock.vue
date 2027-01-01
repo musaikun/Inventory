@@ -11,7 +11,7 @@ import { useDockGlide } from '../composables/useDockGlide.js'
 import type { HomeKind, KindTile } from '../composables/useHomeKinds.js'
 
 const props = defineProps<{ tiles: readonly KindTile[], picked: HomeKind, big: boolean, wide: boolean, canAdd: boolean }>()
-const emit = defineEmits<{ pick: [k: HomeKind], size: [big: boolean], calendar: [], add: [] }>()
+const emit = defineEmits<{ pick: [k: HomeKind], size: [big: boolean], calendar: [], add: [], shown: [px: number] }>()
 const root = ref<HTMLElement | null>(null), grid = ref<HTMLElement | null>(null), bar = ref<HTMLElement | null>(null)
 const open = computed(() => props.big || props.wide)
 
@@ -23,14 +23,14 @@ const { axis, lift, on, click } = useDockGlide({
 })
 const pull = computed(() => (axis.value === 'y' ? lift.value : open.value ? 1 : 0))
 let seen: ResizeObserver | null = null
-/** ホーム全体に渡す高さ: 一覧の下の余白と、「元に戻す」を置く高さ（HomeTop.css） */
+/** 一覧の下の余白（HomeTop.css）と、「元に戻す」を置く高さ。開閉で変わる高さをホーム全体の変数に書くと、全部の行を計算し直して重い */
 function measure() {
   const el = root.value, page = el?.closest<HTMLElement>('.ht')
   if (!el || !page || !grid.value || !bar.value) return
   if (grid.value.offsetHeight) diff.value = grid.value.offsetHeight - bar.value.offsetHeight
-  const set = (k: string, px: number) => page.style.setProperty(k, props.wide || !px ? '' : `${px}px`)
-  set('--dock-all', el.offsetHeight)
-  set('--dock-now', el.offsetHeight - (open.value ? 0 : diff.value))
+  const px = props.wide ? 0 : el.offsetHeight
+  page.style.setProperty('--dock-all', px ? `${px}px` : '')
+  emit('shown', px && px - (open.value ? 0 : diff.value))
 }
 onMounted(() => {
   measure()
