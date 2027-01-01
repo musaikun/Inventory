@@ -3,7 +3,7 @@
  * 業務の詳細・確認の外枠（UX-001・User 2027-01-01）。どの種類の業務も、お気に入り・チェック表・業務管理も、この形で開く。
  * 上から 種類 → 名前（下に紺の線）→ 日付・担当などの行 → 中身。下に帯（WorkDock）を開いたまま置く。文字を書いている間だけ帯を隠す
  */
-import { useSlots } from 'vue'
+import { ref, useSlots } from 'vue'
 import LineIcon from './LineIcon.vue'
 import WorkDock from './WorkDock.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
@@ -18,6 +18,7 @@ const props = withDefaults(defineProps<{
 }>(), { label: '', count: '', done: false, rows: () => [], groups: () => [], layer: undefined })
 const emit = defineEmits<{ close: [] }>()
 const slots = useSlots()
+const under = ref(0)   // 引き上げた帯に隠れる分。下まで送れるように余白を足す
 useEscapeKey(() => emit('close'), { key: () => props.layer ?? '' })
 </script>
 
@@ -25,7 +26,7 @@ useEscapeKey(() => emit('close'), { key: () => props.layer ?? '' })
   <Teleport to="body">
   <div class="wp pt-page" role="dialog" :aria-label="label || `${kind}：${title}`">
     <div class="wp-body">
-      <div class="wp-in">
+      <div class="wp-in" :style="{ paddingBottom: `${under}px` }">
         <div class="wp-kind"><LineIcon :name="icon" size="17" />{{ kind }}</div>
         <h2 :class="{ done }">{{ title }}<small v-if="count">{{ count }}</small></h2>
         <dl v-if="rows.length">
@@ -34,13 +35,13 @@ useEscapeKey(() => emit('close'), { key: () => props.layer ?? '' })
         <slot />
       </div>
     </div>
-    <WorkDock :tiles="tiles" :groups="groups" @back="emit('close')"><slot name="add" /></WorkDock>
+    <WorkDock :tiles="tiles" :groups="groups" @back="emit('close')" @more="under = $event"><slot name="add" /></WorkDock>
   </div>
   </Teleport>
 </template>
 
 <style scoped>
-.wp { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.wp { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--text); }
 .wp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 24px; }
 .wp-in { max-width: 684px; margin: 0 auto; }
 .wp-kind { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--icon); }

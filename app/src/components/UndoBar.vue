@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /** 早い操作のあとの「元に戻す」。どの画面の上にも出す（中身は composables/undoBar.ts） */
-import { onUnmounted } from 'vue'
-import { undoBar, runUndoBar, clearUndoBar } from '../composables/undoBar.js'
+import { computed, onUnmounted } from 'vue'
+import { undoBar, undoDocks, runUndoBar, clearUndoBar } from '../composables/undoBar.js'
 onUnmounted(clearUndoBar)
+// 業務の詳細・業務管理では、開いている帯のすぐ上
+const up = computed(() => ({ '--undo-up': `${undoDocks.at(-1)?.h ?? 0}px` }))
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="undoBar" class="ub" role="status"><span>{{ undoBar.text }}</span><button type="button" @click="runUndoBar">{{ undoBar.label }}</button></div>
+    <div v-if="undoBar" class="ub" :style="up" role="status"><span>{{ undoBar.text }}</span><button type="button" @click="runUndoBar">{{ undoBar.label }}</button></div>
   </Teleport>
 </template>
 

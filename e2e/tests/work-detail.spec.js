@@ -19,6 +19,7 @@ test('詳細の帯: 外を触っても閉じない・引き上げ・書く間は
   await expect(copy).not.toBeInViewport()
   await grip.tap()
   await expect(copy).toBeInViewport({ ratio: 1 })
+  expect(await wp.locator('.wp-body').evaluate(b => { b.scrollTop = b.scrollHeight; const f = b.querySelector('.task-files').getBoundingClientRect(); b.scrollTop = 0; return f.bottom }), '中身の終わりまで、帯の上に送れる').toBeLessThanOrEqual(await wp.locator('.wd').evaluate(d => d.getBoundingClientRect().top))
   await wp.locator('h2').tap()
   await expect(copy, '外を触っても開いたまま').toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.wp *')].every(e => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= -1 && r.right <= innerWidth + 1) })), '横にはみ出さない').toBe(true)

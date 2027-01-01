@@ -201,6 +201,7 @@ const counts = (): Record<HomeKind, KindCount> => {
   }
 }
 const { picked, tiles, views, big, wide, setBig, outside, pick } = useHomeKinds({ counts, load: loadState, list: homeList, page })
+const dockNow = ref(0)   // 下の帯の、今見えている高さ
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
 // 行の2行目: 子タスクなど → 進行中の待ち・最後の経過（担当とメモの印は HomeRowSub）。今日の日付は右に出すので省く。イベントは期間・備考
@@ -405,7 +406,7 @@ function openApp(r: HomeRow) {
         </div><!-- /.ht-list -->
     </section>
     <!-- 種類のボタン・カレンダー・追加（以前は右下に浮く＋。一覧に重なるので下へまとめた・User 2026-12-31） -->
-    <HomeDock :tiles="tiles" :picked="picked" :big="big" :wide="wide" :can-add="can('task.create') || !!personal?.ready" @pick="pick" @size="setBig" @calendar="emit('openCalendar')" @add="addFromHome" />
+    <HomeDock :tiles="tiles" :picked="picked" :big="big" :wide="wide" :can-add="can('task.create') || !!personal?.ready" @pick="pick" @size="setBig" @shown="dockNow = $event" @calendar="emit('openCalendar')" @add="addFromHome" />
     </div><!-- /.p1 -->
 
     <!-- 2枚目: メニュー（最近の記録はやめた・User 2026-12-04）。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->
@@ -423,7 +424,7 @@ function openApp(r: HomeRow) {
       </button>
     </HomeNews>
     <!-- ○ で済みにした直後の「元に戻す」 -->
-    <div v-if="undoOf" class="ht-undo" role="status"><span>「{{ undoOf.title }}」済み</span><button type="button" @click="undoCheck">元に戻す</button></div>
+    <div v-if="undoOf" class="ht-undo" :style="dockNow ? { '--dock-now': `${dockNow}px` } : undefined" role="status"><span>「{{ undoOf.title }}」済み</span><button type="button" @click="undoCheck">元に戻す</button></div>
 
     <HomeSortSheet v-model="sheet" @go="k => emit('go', k)" />
   </div>
