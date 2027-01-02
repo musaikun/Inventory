@@ -20,7 +20,7 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; document.body.inne
 
 it('種類は「何を」の3つだけ。日付を未定にすると「いつか」。入った場所を知らせる', async () => {
   await mount(); vm.choose({ personal: vi.fn(), notice: vi.fn() }); await tick()
-  expect([...menu().querySelectorAll('.wk-g b')].map(x => x.textContent)).toEqual(['タスク', '予定', 'お知らせ'])
+  expect([...menu().querySelectorAll('.wk-g b')].map(x => x.textContent)).toEqual(['タスク', '予定', 'お知らせ', '完了タスクをもう一度'])
   await pick('task'); await click(btn('未定', group('日付')))
   expect([menu(), title(), chosen('日付')]).toEqual([null, 'タスクを追加', ['未定']])
   await type(nameIn(), '棚の整理'); await click(go())
@@ -42,4 +42,26 @@ it('一時保存と入力途中の続きから書ける。店が変われば閉�
   await click(menu().querySelector('[aria-label="続きから"] button'))
   expect([title(), nameIn().value, readDraft('kept')]).toEqual(['予定を追加', '引き継ぎ', null])
   shopCode.value = 'SHOPBB'; await tick(); expect(sheet()).toBeNull()
+})
+it('完了タスクをもう一度: 新しい順に同じ名前は1件。選ぶと同じ中身・今日の日付で登録でき、元の記録は変わらない', async () => {
+  await mount(); vm.choose(); await tick(); await pick('again')
+  expect([title(), sheet().textContent.includes('まだありません')]).toEqual(['完了タスクをもう一度', true])
+  const T = await import('../composables/useTasks.js'), F = await import('../composables/taskFeatures.js')
+  F.taskOptions.value = true
+  for (const note of ['前の', '今の']) {
+    const t = T.addTask('2026-12-20', '棚の清掃', { mode: 'none' }, '09:00', { note, endTime: '10:00', timeMode: 'from', steps: [{ text: '上の段' }], deadline: '2026-12-21' })
+    T.toggleTask(t.id); T.aliveTasks.value.find(x => x.id === t.id).doneAt = `2026-12-2${note === '今の' ? 1 : 0}T10:00:00+09:00`
+  }
+  T.addTask('2026-12-20', 'まだの業務'); await tick()
+  const rows = () => [...sheet().querySelectorAll('.wi')].map(x => x.textContent)
+  expect(rows()).toEqual(['棚の清掃12/21に完了 ・ 9:00'])
+  await type(sheet().querySelector('input'), '油'); expect(rows()).toEqual([])
+  await type(sheet().querySelector('input'), '清掃'); await click(sheet().querySelector('.wi button'))
+  expect([title(), nameIn().value]).toEqual(['タスクを追加', '棚の清掃'])
+  const before = T.aliveTasks.value.length; await click(go())
+  const made = T.aliveTasks.value.filter(x => x.text === '棚の清掃' && !x.doneAt)
+  expect([T.aliveTasks.value.length - before, made.length]).toEqual([1, 1])
+  const { localDateKey } = await import('../utils/localDate.js')
+  expect(made[0]).toMatchObject({ date: localDateKey(), dueTime: '09:00', endTime: '10:00', timeMode: 'from', note: '今の' })
+  expect(made[0].steps.map(s => [s.text, !!s.done])).toEqual([['上の段', false]]); expect(made[0].deadline ?? null).toBeNull()
 })

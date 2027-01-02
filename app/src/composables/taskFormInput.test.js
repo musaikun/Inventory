@@ -7,7 +7,8 @@ describe('taskFormInput', () => {
     expect(asTemplate(null)).toBeNull()
     expect(asTemplate({ kind: 'routine' })).toBeNull()
     expect(asTemplate({ kind: 'routine', name: 'ゴミ出し', data: { repeat: 'weekly', repeatDays: '1,4', dueTimes: ['22:00', 3], items: [{ id: 'a', text: '袋' }, { text: 1 }], assign: { mode: 'person', id: 's1' } } }))
-      .toEqual({ kind: 'routine', name: 'ゴミ出し', data: { note: undefined, dueTime: undefined, dueTimes: ['22:00'], items: [{ id: 'a', text: '袋' }], repeat: 'weekly', repeatDays: '1,4', assign: { mode: 'person', id: 's1' } } })
+      .toEqual({ kind: 'routine', name: 'ゴミ出し', data: { note: undefined, dueTime: undefined, dueTimes: ['22:00'], items: [{ id: 'a', text: '袋' }], repeat: 'weekly', repeatDays: '1,4', assign: { mode: 'person', id: 's1' }, adminsOnly: false, notifyDone: false } })
+    expect(asTemplate({ name: '清掃', data: { endTime: '10:00', timeMode: 'from', adminsOnly: true, notifyDone: 1 } })?.data).toMatchObject({ endTime: '10:00', timeMode: 'from', adminsOnly: true, notifyDone: false })
     expect(asTemplate({ name: 'x' })).toEqual({ kind: undefined, name: 'x', data: undefined })
   })
 

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
  * 業務の登録・編集の入口（UX-001・User 2027-01-01）。ホーム（SessionListPage）とカレンダー（JournalPage）が同じものを使う。
- * ＋ → 何を追加するか（タスク・予定・お知らせ）を選ぶ → その画面（TaskAddSheet）。業務を作る入口は「種類から新しく」と「お気に入りから」の2つだけ（User 2027-01-01）
+ * ＋ → 何を追加するか（タスク・予定・お知らせ）を選ぶ → その画面（TaskAddSheet）。業務を作る入口は「種類から新しく」「完了タスクをもう一度」「お気に入りから」の3つ（User 2027-01-02）
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import WorkKinds, { type Choice } from './WorkKinds.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
+import WorkAgain from './WorkAgain.vue'
 import WorkItems, { type WorkItem } from './WorkItems.vue'
 import NoticeSheet from './NoticeSheet.vue'
 import { currentStaff, isAuthenticated, isAdmin } from '../composables/useAuth.js'
@@ -23,17 +24,18 @@ import type { Added } from '../composables/useTaskSubmit'
 /** 登録・編集に渡すもの（お気に入り・下書き・直す元） */
 type Req = Record<string, unknown>
 const targets = ref<RegistrationTargets>({}), date = ref('')
-const step = ref<'' | 'kind' | 'notice'>(''), req = ref<Req | null>(null)
+const step = ref<'' | 'kind' | 'again' | 'notice'>(''), req = ref<Req | null>(null)
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined), rec = (v: unknown) => (isRecord(v) ? v : undefined)
 
 const choices = computed((): Choice[] => [
   ...ENTRIES,
   ...(targets.value.notice ? [{ k: 'notice', label: 'お知らせ', icon: 'chat', hint: '店の全員に知らせる' }] : []),
+  { k: 'again', label: '完了タスクをもう一度', icon: 'history', hint: '前と同じ中身で登録する' },
 ])
 const favs = computed((): WorkItem[] => favorites.value.map(t => ({ id: t.id, text: t.name, sub: templateSummary(t), go: true })))
 function start(r: Req) { step.value = ''; req.value = r }
 function pick(k: string) {
-  if (k === 'notice') { step.value = k; return }
+  if (k === 'notice' || k === 'again') { step.value = k; return }
   start({ kind: asKind(k) ?? 'task', date: date.value })
 }
 const pickFav = (id: string) => start({ template: favorites.value.find(t => t.id === id), date: date.value })
@@ -79,6 +81,7 @@ defineExpose({
     <WorkItems v-if="drafts.length" title="続きから" :items="drafts.map(x => ({ id: x.slot, text: x.name || '名前なし', sub: x.label, go: true }))" @pick="resume" />
     <WorkItems title="お気に入りから" :items="favs" none="まだありません。業務を開いて、帯の「お気に入り」から入れられます" @pick="pickFav" />
   </WorkKinds>
+  <WorkAgain v-else-if="step === 'again'" @close="step = 'kind'" @pick="template => start({ template, date })" />
   <NoticeSheet v-else-if="step === 'notice' && targets.notice" :send="targets.notice" @close="step = ''" />
   <TaskAddSheet
     v-if="req" :start-kind="asKind(req.kind)" :date="text(req.date)" :targets="targets" :template="rec(req.template)" :draft="rec(req.draft)"

@@ -14,7 +14,8 @@ export interface FormItem { id: string; text: string }
 export interface TextItem { id?: string; text: string }
 export interface TemplateLike {
   kind?: string; name: string
-  data?: { note?: string; dueTime?: string; dueTimes?: string[]; items?: TextItem[]; repeat?: string; repeatDays?: unknown; assign?: { mode?: string; id?: string } }
+  data?: { /** 終わりの時刻から通知までは、完了した業務をもう一度するときだけ（お気に入りには無い） */ endTime?: string; timeMode?: string; adminsOnly?: boolean; notifyDone?: boolean
+    note?: string; dueTime?: string; dueTimes?: string[]; items?: TextItem[]; repeat?: string; repeatDays?: unknown; assign?: { mode?: string; id?: string } }
 }
 export interface ChecklistLike {
   id: string; name: string; items?: TextItem[]; repeat?: string; repeatDays?: unknown; startDate?: string
@@ -94,6 +95,8 @@ function _fromTemplate(f: TaskForm, t: TemplateLike, people: readonly Person[]):
   else if (t.kind === 'progress') f.kind.value = 'progress'
   else if (t.kind === 'someday') f.day.value = ''
   else f.time.value = d.dueTime ?? d.dueTimes?.[0] ?? ''
+  f.endTime.value = d.endTime ?? ''; f.timeMode.value = d.timeMode ?? f.timeMode.value
+  f.adminsOnly.value = !!d.adminsOnly; f.notifyDone.value = !!d.notifyDone
   _whoFrom(f, d.assign, people)
 }
 function _whoFrom(f: TaskForm, a: { mode?: string; id?: string } | undefined, people: readonly Person[]): void {

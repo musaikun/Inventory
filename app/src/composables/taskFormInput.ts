@@ -24,6 +24,7 @@ export function asTemplate(v: unknown): TemplateLike | null {
     kind: str(v.kind), name: v.name,
     data: isRecord(d) ? {
       note: str(d.note), dueTime: str(d.dueTime), dueTimes: strs(d.dueTimes), items: textItems(d.items), repeat: str(d.repeat), repeatDays: d.repeatDays,
+      endTime: str(d.endTime), timeMode: str(d.timeMode), adminsOnly: d.adminsOnly === true, notifyDone: d.notifyDone === true,
       assign: isRecord(d.assign) ? { mode: str(d.assign.mode), id: str(d.assign.id) } : undefined,
     } : undefined,
   }
