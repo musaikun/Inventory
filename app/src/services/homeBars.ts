@@ -9,9 +9,13 @@ const _days = (from: string, to: string): number => Math.round((Date.parse(to) -
 /** 何日も続く業務か。進行中として登録したものか、終わる日が始まりより後のもの */
 export const isLong = (t: Task): boolean => !!t.progress || (!isEvent(t) && !!t.date && !!t.deadline && t.deadline > t.date)
 
+/** サブタスクの進み具合（無ければ空） */
+export function stepsBar(steps: readonly { done?: unknown }[]): HomeBar[] {
+  const done = steps.filter(x => x.done).length
+  return steps.length ? [{ k: 'steps', label: 'サブタスク', pct: done / steps.length * 100, words: `${done}/${steps.length}`, near: false }] : []
+}
 export function homeBars(t: Task, today: string): HomeBar[] {
-  const out: HomeBar[] = [], steps = t.steps ?? [], done = steps.filter(x => x.done).length
-  if (steps.length) out.push({ k: 'steps', label: 'サブタスク', pct: done / steps.length * 100, words: `${done}/${steps.length}`, near: false })
+  const out = stepsBar(t.steps ?? [])
   // 期限: 始まっていて、まだ過ぎていない期間だけ（1日の業務・期限超過には出さない）
   if (!t.deadline || !isLong(t) || !t.date || t.date > today || t.deadline < today) return out
   const left = _days(today, t.deadline)

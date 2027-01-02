@@ -107,3 +107,28 @@ it('登録すると、新しい1件の id を返す。決められなければ t
   apiFetch.mockResolvedValueOnce({ok:true}).mockResolvedValueOnce(list(['p1','p2','p3','p4']))
   expect(await vm.save(add)).toBe(true)
 })
+
+it('時刻・メモ・サブタスク: 詳細に出て、続けて押した✓は終わりの形まで送る。残りがあれば確かめてから済みにする',async()=>{
+  let cur={...item,time:'09:00',note:'第3章から',steps:[{id:'x1',text:'テキスト'},{id:'x2',text:'問題集'}],ticks:{}}
+  const sent=[]
+  apiFetch.mockImplementation(async(_,o)=>{
+    if(o?.method!=='POST') return {actor:'a',details:true,personal:[cur]}
+    const p=JSON.parse(o.body).personalTask; sent.push([p.op,p.ids??p.done,p.version])
+    cur={...cur,version:String(Number(cur.version)+1),...(p.op==='steps'?{ticks:{[p.on]:p.ids}}:{completed:[p.on]})}
+    return {ok:true}
+  })
+  const {vm}=mount()
+  await vi.waitFor(()=>expect(vm.items).toHaveLength(1))
+  vm.open(vm.items[0]); await nextTick()
+  const rows=()=>[...document.querySelectorAll('.wp .wi-n')], on=()=>rows().map(x=>x.getAttribute('aria-pressed'))
+  expect(document.querySelector('.wp').textContent).toContain('9:00'); expect(document.querySelector('.wp .note').textContent).toBe('第3章から')
+  rows()[0].click(); await nextTick(); rows()[1].click(); await nextTick(); expect(on()).toEqual(['true','true'])
+  rows()[0].click(); await nextTick(); expect(on()).toEqual(['false','true'])
+  await vi.waitFor(()=>expect(cur.ticks).toEqual({[item.day]:['x2']}))
+  expect(sent.map(x=>x[2])).toEqual(sent.map((_,i)=>String(i+1)))
+  askConfirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  expect(await vm.toggle(vm.items[0])).toBe(false); expect(cur.completed).toEqual([])
+  expect(await vm.toggle(vm.items[0])).toBe(true); expect(cur.completed).toEqual([item.day])
+  vm.open(vm.items[0]); await nextTick(); button('メモ').click(); await nextTick(); await nextTick()
+  expect(document.querySelector('.wf [data-panel=memo] textarea').value).toBe('第3章から')
+})

@@ -44,7 +44,7 @@ function _iso(v: unknown): string | null { return typeof v === 'string' && !Numb
 
 /** 小さな手順 [{ id, text, done }] */
 interface Step { id: string, text: string, done: boolean }
-function _steps(v: unknown): Step[] {
+export function readSteps(v: unknown): Step[] {
   let a: unknown = v
   if (typeof v === 'string') { try { a = JSON.parse(v) } catch { return [] } }
   if (!Array.isArray(a)) return []
@@ -126,7 +126,7 @@ function _stateAndProgress(r: TaskGetRow) {
     kind: r.kind ?? null, refId: r.ref_id ?? null,
     visibility: r.visibility === 'admins' ? 'admins' : null,
     progress: _oneOf(TASK_PROGRESS, r.progress) ? r.progress : null,
-    waitNote: r.wait_note ?? null, deadline: r.deadline ?? null, steps: _steps(r.steps_json), note: r.note ?? null,
+    waitNote: r.wait_note ?? null, deadline: r.deadline ?? null, steps: readSteps(r.steps_json), note: r.note ?? null,
     lastNote: r.last_note ? { body: r.last_note, by: r.last_note_by ?? '', at: r.last_note_at ?? null } : null,
   }
 }
@@ -204,7 +204,7 @@ function _taskDetail(f: Field): Pick<TaskOut, 'assign' | 'dueTime' | 'visibility
     progress: _ok(TASK_PROGRESS, f('progress')),
     waitNote: _short(f('waitNote'), 60) || null,
     deadline: typeof deadline === 'string' && _DATE.test(deadline) ? deadline : null,
-    steps: _steps(f('steps')),
+    steps: readSteps(f('steps')),
     // 備考（migration 0033）
     note: _short(f('note'), 500) || null,
     category: _ok(TASK_CATEGORY, f('category')),

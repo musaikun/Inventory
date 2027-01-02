@@ -2,7 +2,8 @@ import {frequency,personalOn,type Frequency} from '../../../shared/monthRules.js
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { currentStaff, isAuthenticated } from './useAuth.js'
 import { isRecord } from './configShape.js'
-import { workPeriods } from './taskFeatures.js'
+import { ownDetails, workPeriods } from './taskFeatures.js'
+import type { OwnDetails, OwnItem } from './registrationTargets.js'
 import { shopCode } from './storeShopCode.js'
 import { apiFetch, ApiError } from '../utils/api.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
@@ -15,23 +16,40 @@ export interface PersonalItem {
   day:string
   repeat:Repeat
   end?:string|null   // 終わる日（0071）
+  time?:string|null   // 時刻・メモ・サブタスクと、日ごとに済んだサブタスクの id（0072）
+  note?:string|null
+  steps?:{id:string,text:string}[]
+  ticks?:Record<string,string[]>
   completed:string[]
   version:string
 }
 type Command =
-  | {op:'add'|'edit',text:string,day:string,repeat:Repeat,end?:string|null}
+  | ({op:'add'|'edit'}&OwnItem&OwnDetails)
+  | {op:'steps',on:string,ids:readonly string[]}
   | {op:'mark',on:string,done:boolean}
   | {op:'remove'}
+const _texts=(v:unknown):v is string[]=>Array.isArray(v) && v.every(x=>typeof x==='string')
+/** 時刻・メモ・サブタスクの形（無い古い Worker もある） */
+const _hasDetails=(v:Record<string,unknown>)=>(v.time==null || typeof v.time==='string') && (v.note==null || typeof v.note==='string') &&
+  (v.steps===undefined || (Array.isArray(v.steps) && v.steps.every(x=>isRecord(x) && typeof x.id==='string' && typeof x.text==='string'))) &&
+  (v.ticks===undefined || (isRecord(v.ticks) && Object.values(v.ticks).every(_texts)))
 function isItem(v:unknown):v is PersonalItem {
   return isRecord(v) && typeof v.id==='string' && typeof v.text==='string' &&
     typeof v.day==='string' && typeof v.version==='string' &&
     frequency(v.repeat) && (v.end==null || typeof v.end==='string') &&
-    Array.isArray(v.completed) && v.completed.every(d=>typeof d==='string')
+    _texts(v.completed) && _hasDetails(v)
 }
 export function scheduled(t:PersonalItem,day:string) {
   if (t.day>day) return false
   return t.repeat==='once' || ((!t.end || day<=t.end) && personalOn(t.day,t.repeat,day))
 }
+/** Worker が対応している欄 */
+function readFeatures(data:Record<string,unknown>){
+  workPeriods.value=data.periods===true
+  ownDetails.value=data.details===true
+}
+/** その日のサブタスクと✓ */
+export const stepsOn=(t:PersonalItem,day:string)=>{ const ids=t.ticks?.[day]??[]; return (t.steps??[]).map(s=>({...s,done:ids.includes(s.id)})) }
 const LOAD_ERROR='個人タスクを取得できませんでした'
 // 同じ一覧を出している別の画面（ホームと業務管理）にも読み直させる
 const changed=ref(0)
@@ -72,7 +90,7 @@ export function usePersonalTasks(clear:()=>void) {
       if (n!==request) return
       if (!isRecord(data) || data.actor!==actor.value || !Array.isArray(data.personal)) { reset(); tried.value=true; return }
       items.value=data.personal.filter(isItem)
-      workPeriods.value=data.periods===true
+      readFeatures(data)
       ready.value=tried.value=true
       failed.value=false
       error.value=''

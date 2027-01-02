@@ -4,7 +4,7 @@ import { frequency } from '../../../shared/monthRules.js'
 import { askConfirm } from './askConfirm.js'
 import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, canEditTask, taskArrived, type Task } from './useTasks.js'
 import { saveChecklist, saveChecklistOnce, saveChecklistFrom, CL_NAME_MAX } from './useChecklists.js'
-import { taskOptions, routineOptions, routineEnd, workPeriods } from './taskFeatures.js'
+import { taskOptions, routineOptions, routineEnd, ownDetails, workPeriods } from './taskFeatures.js'
 import { uploadTaskFiles, type FileOwner } from './taskUploads.js'
 import { isAdmin, staffNames } from './useAuth.js'
 import { isMeId } from './useDeviceId.js'
@@ -124,7 +124,9 @@ async function _submitTarget(ax: TaskSubmitAx, text: string): Promise<{ edited: 
   const repeat = was?.locked ? was.repeat : ax.o.ruleText.value, day = was?.locked ? was.day : ax.f.day.value
   if (!frequency(repeat)) throw new Error('繰り返しの日を選んでください')
   const item = { text, day, repeat, ...(workPeriods.value ? { end: ax.f.deadline.value || null } : {}) }
-  const ok = own ? await to.personal?.(item) : await to.group?.({ ...item, ids: ax.f.ids.value })
+  const { time, note, items } = ax.f
+  const more = ownDetails.value ? { time: time.value || null, note: note.value.trim() || null, steps: items.value.map(({ id, text }) => ({ id, text })) } : {}
+  const ok = own ? await to.personal?.({ ...item, ...more }) : await to.group?.({ ...item, ids: ax.f.ids.value })
   if (!ok) throw new Error('保存できませんでした。通信と内容を確認してください')
   if (!was && !await sendFiles(ax, { id: typeof ok === 'string' ? ok : '', kind: ax.f.kind.value, of: own ? 'personal' : 'group' })) return null
   return { edited: !!was }

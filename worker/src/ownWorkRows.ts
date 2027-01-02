@@ -9,6 +9,10 @@ export interface PersonalTaskRow {
   frequency:import('../../shared/monthRules.js').Frequency
   completed_json:string
   end_day:string|null   // 0071
+  due_time:string|null   // ここから 0072
+  note:string|null
+  steps_json:string|null
+  ticks_json:string|null
   updated_at:string
 }
 

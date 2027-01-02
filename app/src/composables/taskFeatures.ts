@@ -19,3 +19,5 @@ export const taskStop=ref(false)
 export const audioFiles=ref(false)
 // 自分のみ・全員完了の期間（0071）
 export const workPeriods=ref(false)
+// 自分のみの時刻・メモ・サブタスク（0072）
+export const ownDetails=ref(false)

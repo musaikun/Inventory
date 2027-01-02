@@ -48,7 +48,7 @@ export function asTask(v: unknown): TaskLike | null {
 
 export function asOwn(v: unknown): OwnLike | null {
   if (!isRecord(v) || typeof v.text !== 'string' || typeof v.day !== 'string' || !frequency(v.repeat)) return null
-  return { text: v.text, day: v.day, repeat: v.repeat, end: strOrNull(v.end), locked: Array.isArray(v.completed) && v.completed.length > 0 }
+  return { text: v.text, day: v.day, repeat: v.repeat, end: strOrNull(v.end), time: strOrNull(v.time), note: strOrNull(v.note), steps: formItems(v.steps), locked: Array.isArray(v.completed) && v.completed.length > 0 }
 }
 
 export function asDraft(v: unknown): FormDraft | null {

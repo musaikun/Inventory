@@ -336,6 +336,18 @@ describe('自分のみ・複数人', () => {
     expect(send).toHaveBeenCalledWith({ text: '手順の確認', day: key(0), repeat: 'daily', ids: ['s1', 's2', 'o'] })
     expect([err(), events]).toEqual(['保存できませんでした。通信と内容を確認してください', []])
   })
+  it('自分のみの時刻・メモ・サブタスク（対応する Worker だけ）: 入れて送り、直すときは元の中身が出る', async () => {
+    await features('ownDetails'); const personal = vi.fn(async () => 'p1')
+    await mount({ startKind: 'own', targets: { personal } }); await type(nameIn(), '通院')
+    expect(tiles()).toEqual(['日付', '時刻', 'サブタスク', 'メモ'])
+    await show('時刻'); expect(times()).toHaveLength(1); await type(times()[0], '09:00'); expect(times(), '終わりの時刻は無い').toHaveLength(1)
+    await click(tile('メモ')); await type(panel().querySelector('textarea'), '保険証'); await click(go())
+    expect(personal).toHaveBeenCalledWith({ text: '通院', day: key(0), repeat: 'once', time: '09:00', note: '保険証', steps: [] })
+    leave(); await mount({ startAt: 'memo', targets: { personal }, editOwn: { text: '通院', day: key(0), repeat: 'daily', completed: [key(0)], time: '09:00', note: '保険証', steps: [{ id: 'x1', text: '受付' }] } })
+    expect([panel().querySelector('textarea').value, value('時刻'), value('サブタスク')]).toEqual(['保険証', '09:00', '1個'])
+    await type(panel().querySelector('textarea'), ''); await click(go())
+    expect(personal).toHaveBeenLastCalledWith({ text: '通院', day: key(0), repeat: 'daily', time: '09:00', note: null, steps: [{ id: 'x1', text: '受付' }] })
+  })
   it('担当を自分にして「ほかの人に見せない」を入れると自分のみ。外せば戻り、書いた時刻も残る', async () => {
     const { actorId } = await import('../composables/useDeviceId.js'); await staff([...TEAM, { id: actorId(), name: '高木' }]); const personal = vi.fn(async () => 'p1')
     await mount(); await show('担当'); expect(panel().querySelector('.wf-tg')).toBeNull(); leave()

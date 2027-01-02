@@ -1,3 +1,5 @@
+import type { HomeBar } from './homeBars.js'
+
 /**
  * ホームの「今日のタスク」の分け方と並べ方（UX-001・User 2026-12-28）。
  * 自分の分だけを数え、先に出す。引き受けられる・担当者未定・自分以外はその下で開閉する。並びはどれも時刻順。画面の状態に依らない純粋な関数
@@ -16,6 +18,7 @@ export interface TodayRow {
   working?: boolean    // 自分の進行中（一番上の欄に出すので、下の一覧には並べない。数には入れる）
   busy?: boolean       // ほかの人が進行中
   sub?: string         // 2行目（自分のみ・全員完了だけ。共有の行の中身は HomeTaskCard）
+  bars?: readonly HomeBar[]   // サブタスクの進み具合（自分のみ）
   markable?: boolean   // ○を付けられる（同上）
 }
 

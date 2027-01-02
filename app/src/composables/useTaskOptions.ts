@@ -1,7 +1,7 @@
 // 登録・編集の設定のボタン（どの種類も同じ6つを同じ場所に。使えないものは押せない枠で残す）と、登録できない理由。画面は TaskAddSheet.vue
 import { computed } from 'vue'
 import { timeWords } from '../../../shared/taskTime.js'
-import { extendedTasks, ownFiles, routineEnd, routineOptions, taskOptions, workPeriods } from './taskFeatures.js'
+import { extendedTasks, ownDetails, ownFiles, routineEnd, routineOptions, taskOptions, workPeriods } from './taskFeatures.js'
 import { staffNames, isAdmin } from './useAuth.js'
 import { STEPS_MAX } from '../services/taskFields.js'
 import type { DockTile } from './workDock.js'
@@ -56,6 +56,7 @@ export function useTaskOptions(d: Deps) {
   const team = computed(() => staffNames.value.some(p => !p.owner))
   /** 業務1件として保存する（完了の通知・「から」・見せる人・メモを持てる） */
   const single = computed(() => (k.value === 'task' && !oneDay) || k.value === 'progress')
+  const own = computed(() => k.value === 'own' && ownDetails.value)   // 自分のみの時刻・メモ・サブタスク
   const meaning = computed(() => single.value && taskOptions.value)
   // 見せる人・完了の通知は、直すときは詳細の「設定」で変える
   const more = computed(() => ({
@@ -78,10 +79,10 @@ export function useTaskOptions(d: Deps) {
   const usable = (p: PanelKey): boolean => {
     const task = k.value === 'task'
     if (p === 'day') return slots.value.length > 0
-    if (p === 'time') return (task && !!f.day.value) || k.value === 'repeat' || k.value === 'event'
+    if (p === 'time') return (task && !!f.day.value) || k.value === 'repeat' || k.value === 'event' || own.value
     if (p === 'who') return hasWho.value
-    if (p === 'list') return k.value === 'repeat' || (steps && (task || k.value === 'progress'))
-    return p === 'memo' ? single.value || k.value === 'event' : Object.values(more.value).some(Boolean)
+    if (p === 'list') return k.value === 'repeat' || own.value || (steps && (task || k.value === 'progress'))
+    return p === 'memo' ? single.value || own.value || k.value === 'event' : Object.values(more.value).some(Boolean)
   }
   const TILES: readonly [PanelKey, () => string, string, () => string][] = [
     ['day', () => (k.value === 'progress' ? 'いつまで' : '日付'), 'calendar', dayText], ['time', () => '時刻', 'timer', timeText],
@@ -105,7 +106,7 @@ export function useTaskOptions(d: Deps) {
     if (f.repeat.value === 'weekly' && !f.weekdays.value.length) return '曜日を選んでください'
     if (f.repeat.value === 'monthly' && !f.monthDays.value.length) return '日を選んでください'
     if (badEnd.value) return `終わりの時刻は${f.time.value}より後にしてください`
-    if (single.value && !editing && f.items.value.length > STEPS_MAX) return `この業務のサブタスクは${STEPS_MAX}個までです`
+    if (((single.value && !editing) || own.value) && f.items.value.length > STEPS_MAX) return `この業務のサブタスクは${STEPS_MAX}個までです`
     return _whoWhy()
   })
   return { meaning, more, slots, tiles, why }

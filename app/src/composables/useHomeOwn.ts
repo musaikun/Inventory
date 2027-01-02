@@ -1,6 +1,7 @@
 // ホームに出す自分のみ（非公開）・全員完了（UX-001）。1回だけのものは「今日」、繰り返すものは「繰り返し」へ（User 2027-01-01）
 import { computed, type Ref } from 'vue'
-import type { PersonalItem } from './usePersonalTasks.js'
+import { stepsOn, type PersonalItem } from './usePersonalTasks.js'
+import { stepsBar } from '../services/homeBars.js'
 import type { GroupItem } from './useGroupTasks.js'
 import type { TodayRow } from '../services/homeToday.js'
 
@@ -21,8 +22,8 @@ export function useHomeOwn(o: {
 }) {
   const mineRow = (p: Mine, t: PersonalItem): OwnRow => {
     const repeat = t.repeat !== 'once', done = p.done(t)
-    return { key: `my:${t.id}`, id: t.id, src: 'mine', title: t.text, time: '', who: 'me', late: !done && !repeat && (t.end || t.day) < o.today.value, done, repeat, markable: true,
-      sub: join(o.split() ? '非公開' : '', repeat || t.end || t.day !== p.today ? p.describe(t) : '') }
+    return { key: `my:${t.id}`, id: t.id, src: 'mine', title: t.text, time: t.time ?? '', who: 'me', late: !done && !repeat && (t.end || t.day) < o.today.value, done, repeat, markable: true, bars: stepsBar(stepsOn(t, repeat ? p.today : t.day)),
+      sub: join(t.time?.replace(/^0/, '') ?? '', o.split() ? '非公開' : '', repeat || t.end || t.day !== p.today ? p.describe(t) : '') }
   }
   const teamRow = (t: GroupItem): OwnRow => ({
     key: `team:${t.id}`, id: t.id, src: 'team', title: t.text, time: '', who: t.mine ? 'me' : 'others', late: t.percent < 100 && t.day < o.today.value, done: t.percent === 100, repeat: !!t.rule, markable: !!t.mine && !t.mine.done,

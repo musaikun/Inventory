@@ -2,6 +2,7 @@
 /** 業務の登録・編集の担当。「誰でも・自分・人を選ぶ・未定」。人を選ぶを押すと、その下に名前が並ぶ（登録では2人以上も選べる）。自分だけの業務は、ほかの人に見せないこともできる */
 import { computed, ref } from 'vue'
 import { staffNames } from '../composables/useAuth.js'
+import { ownDetails } from '../composables/taskFeatures.js'
 import { isMeId } from '../composables/useDeviceId.js'
 
 // none: 未定にできるか。many: 2人以上を選べるか。hide: 「ほかの人に見せない」を出せるか。was: 直す前の担当（一覧にいない人・全員完了の名前を、違う言葉で出さない）
@@ -49,5 +50,5 @@ function toggleAll() { choosing.value = true; emit('people', all.value ? [] : pe
     </div>
     <small v-if="many">{{ ids.length > 1 ? '選んだ全員が済むと完了です。対象者は登録したあとは変えられません。時刻・サブタスク・メモは付きません' : '2人以上も選べます' }}</small>
   </template>
-  <label v-else-if="hide && who === mine" class="wf-tg"><span>ほかの人に見せない<small>{{ own ? '時刻・サブタスク・メモは付きません' : '自分だけの業務として残します' }}</small></span><input type="checkbox" :checked="own" @change="emit('own', !own)" /></label>
+  <label v-else-if="hide && who === mine" class="wf-tg"><span>ほかの人に見せない<small>{{ own && !ownDetails ? '時刻・サブタスク・メモは付きません' : '自分だけの業務として残します' }}</small></span><input type="checkbox" :checked="own" @change="emit('own', !own)" /></label>
 </template>

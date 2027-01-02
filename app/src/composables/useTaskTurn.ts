@@ -11,10 +11,13 @@ export function useTaskTurn({ f, today, setRepeat, mine }: Deps) {
   const _base = (): Kind => (f.repeat.value === 'none' ? 'task' : 'repeat')
   function _turn(kind: Kind): void {
     if (f.kind.value === kind) return
-    const repeat = f.repeat.value, times = f.times.value
+    const was = f.kind.value, repeat = f.repeat.value, times = f.times.value
     setKind(f, kind, today)
     f.repeat.value = repeat
     if (kind === 'task') { f.time.value ||= times[0] ?? ''; f.times.value = [] }
+    // 自分のみの時刻は1つ。変えていなければ、戻したときに元の時刻をそのまま出す
+    if (kind === 'own' && was === 'repeat') f.time.value = times[0] ?? ''
+    if (kind === 'repeat' && was === 'own' && f.time.value !== (times[0] ?? '')) f.times.value = f.time.value ? [f.time.value] : []
   }
   /** 繰り返しを決める・やめる */
   function pickRule(r: string): void {

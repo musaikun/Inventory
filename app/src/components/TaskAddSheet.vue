@@ -41,8 +41,9 @@ const props = withDefaults(defineProps<{
   targets?: RegistrationTargets                   // 自分のみ・複数人の保存先（無い画面では、担当の欄に出さない）
   template?: Rec, draft?: Rec     // お気に入り・下書きから
   editOf?: Rec, editEvent?: Rec, editTaskOf?: Rec, editOwn?: Rec   // 直す元（繰り返しとその日のチェック表・予定・タスクと進行中・自分のみ）
+  startAt?: PanelKey                              // 初めに開く欄
   planId?: string                                 // この予定に関係する業務として足す
-}>(), { startKind: undefined, date: '', targets: () => ({}), template: undefined, draft: undefined, editOf: undefined, editEvent: undefined, editTaskOf: undefined, editOwn: undefined, planId: '' })
+}>(), { startKind: undefined, date: '', targets: () => ({}), template: undefined, draft: undefined, editOf: undefined, editEvent: undefined, editTaskOf: undefined, editOwn: undefined, startAt: 'day', planId: '' })
 const emit = defineEmits<{ close: [], added: [a: { kind: string, name: string, edited?: boolean }], keep: [draft: object] }>()
 // 受け取った中身を型に絞る（形の合わないものは無いものとして扱う）
 const editOf = asChecklist(props.editOf), editEvent = asTask(props.editEvent), editTaskOf = asTask(props.editTaskOf), editOwn = asOwn(props.editOwn)
@@ -82,7 +83,7 @@ watch(day, d => {
 })
 
 // ── 下の帯で選んだ1つの中身を、上に出す ──
-const open = ref<PanelKey>('day'), slot = ref<SlotKey | ''>(kind.value === 'repeat' ? 'rule' : ''), panel = ref<HTMLElement | null>(null)
+const open = ref<PanelKey>(props.startAt), slot = ref<SlotKey | ''>(kind.value === 'repeat' ? 'rule' : ''), panel = ref<HTMLElement | null>(null)
 const dock = computed(() => tiles.value.map(t => ({ ...t, pressed: shown.value === t.k, run: t.off ? undefined : () => show(t.k) })))
 const shown = computed(() => (tiles.value.find(t => t.k === open.value && !t.off) ?? tiles.value.find(t => !t.off))?.k)
 const part = computed(() => slots.value.find(x => x.k === slot.value && !x.off) ?? slots.value[0])
@@ -109,7 +110,7 @@ function rekind(k: string) {
   choosing.value = false
   nameEl.value?.focus()
 }
-onMounted(() => { if (!editing) nameEl.value?.focus() })
+onMounted(() => { if (!editing) nameEl.value?.focus(); else if (props.startAt !== 'day') void show(props.startAt) })
 function useHint(use: () => void, e: MouseEvent) { use(); if (!e.detail) nameEl.value?.focus() }   // キーボードで押したら、消えるボタンから名前へ戻す
 
 // ── 登録・保存・閉じる ──
@@ -169,7 +170,7 @@ watch(() => [formKey(f), draftable.value], () => {
         </template>
         <RoutineScope v-else-if="part?.k === 'scope' && editOf" :id="editOf.id" v-model="onlyDate" v-model:from="fromDate" :start="editOf.startDate" :end="editOf.endDate || ''" />
       </template>
-      <QuickTime v-else-if="shown === 'time'" :form="f" :meaning="kind !== 'event' && meaning" :single="oneDay" />
+      <QuickTime v-else-if="shown === 'time'" :form="f" :meaning="kind !== 'event' && meaning" :single="oneDay || kind === 'own'" />
       <WhoPick
         v-else-if="shown === 'who'" :who="who" :none="repeat === 'none' && !oneDay" :was="was" :many="many" :ids="ids" :hide="free && kind !== 'progress' && !!targets.personal" :own="kind === 'own'"
         @who="v => (free && kind !== 'progress' ? pickWho(v) : (who = v))" @people="pickPeople" @own="pickOwn"

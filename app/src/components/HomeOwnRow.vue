@@ -4,6 +4,7 @@
  * 付けられないもの（自分の分が済んだ全員完了・閲覧だけの管理者）は › で開く
  */
 import LineIcon from './LineIcon.vue'
+import HomeBars from './HomeBars.vue'
 import type { TodayRow } from '../services/homeToday.js'
 
 defineProps<{ r: TodayRow, busy?: boolean }>()
@@ -18,6 +19,7 @@ const emit = defineEmits<{ open: [], check: [] }>()
     <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('open')">
       <span class="ht-t1"><b>{{ r.title }}</b></span>
       <span v-if="r.sub" class="ht-t2">{{ r.sub }}</span>
+      <HomeBars v-if="r.bars?.length" :bars="r.bars" />
     </button>
     <button v-if="r.markable" type="button" class="ht-ck" :disabled="busy" :aria-label="`${r.title}を済みにする`" @click="emit('check')">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
