@@ -47,11 +47,11 @@ async function _tellRework({ db, code, actor, action, push }: Pick<TaskAction, '
   const undo = action === 'reopen' || action === 'adminReopen'
   const messages: Record<string, [string|null|undefined, string][]> = {
     requestRework: [[row.done_by_id,'再対応の依頼が届きました。要確認をご覧ください']],
-    adminReopen: [[row.done_by_id,'管理者が業務を未完了に戻しました。要確認をご覧ください']],
+    adminReopen: [[row.done_by_id,'管理者が業務の済みを戻しました。要確認をご覧ください']],
     declineRework: [[row.rework_by,'再対応の依頼に「対応不要」の回答が届きました。要確認をご覧ください']],
     settleRework: [[row.rework_by,'管理者が再対応の依頼を確認しました'], [row.done_by_id,'管理者が再対応の依頼を確認しました']],
   }
-  if (undo) tell(row.rework_by,'再対応の依頼を受けて業務が未完了に戻りました')
+  if (undo) tell(row.rework_by,'再対応の依頼を受けて業務の済みが戻されました')
   for (const [to, message] of messages[action] ?? []) tell(to, message)
   if (action === 'escalateRework') tell(await _admin(db,code),'再対応の確認を頼まれました。要確認をご覧ください')
   // 2回目からは管理者にも知らせる
