@@ -3,9 +3,8 @@ import {authContext} from './staffHandler.js'
 import {corsHeaders,jsonResponse} from './httpResponse.js'
 import type {StoreCtx} from './routeTable.js'
 import {isPhotoName,stripPhotoMeta,PHOTO_UNREADABLE} from '../../shared/photoMeta.js'
+import {isTaskFile,TASK_FILE_BYTES as limit,TASK_FILES_MAX} from '../../shared/taskFiles.js'
 
-const limit=5*1024*1024
-const accepted=/\.(?:jpg|jpeg|png|webp|heic|pdf|txt|csv|docx|xlsx|pptx)$/i
 function reply(c:StoreCtx,status:number,result:unknown){
   const r=jsonResponse(result,status,c.origin,c.allowedOrigin)
   r.headers.set('Cache-Control','private, no-store')
@@ -18,14 +17,14 @@ async function upload(c:StoreCtx,prefix:string,bucket:R2Bucket){
   if(!Number.isSafeInteger(size)||size<=0||size>limit+16384) return reply(c,413,{error:'5MB以内のファイルを選んでください'})
   const form=await c.request.formData().catch(()=>null)
   const file=form?.get('file')
-  if(!file||typeof file==='string'||!file.size||file.size>limit||!accepted.test(file.name)||
+  if(!file||typeof file==='string'||!file.size||file.size>limit||!isTaskFile(file.name)||
     file.name.length>120||/[\\/\u202a-\u202e\u2066-\u2069]/.test(file.name)||Array.from(file.name).some(ch=>ch.charCodeAt(0)<32)){
     return reply(c,400,{error:'ファイル名・形式・サイズを確認してください'})
   }
   const name=encodeURIComponent(file.name)
   if(name.length>700) return reply(c,400,{error:'ファイル名を短くしてください'})
-  const existing=await bucket.list({prefix,limit:10})
-  if(existing.objects.length>=10) return reply(c,409,{error:'添付は10件までです'})
+  const existing=await bucket.list({prefix,limit:TASK_FILES_MAX})
+  if(existing.objects.length>=TASK_FILES_MAX) return reply(c,409,{error:`添付は${TASK_FILES_MAX}件までです`})
   // 写真の位置情報などは保存しない（端末でも送る前に取り除く。古い画面から来た分もここで）
   const raw=new Uint8Array(await file.arrayBuffer())
   const bytes=isPhotoName(file.name)?stripPhotoMeta(raw):raw

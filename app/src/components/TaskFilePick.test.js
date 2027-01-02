@@ -21,3 +21,13 @@ it('まとめて選んでも全部入り、写真の付加情報は除かれる'
   expect(new Uint8Array(await files.value[0].arrayBuffer())).toEqual(PNG)
   expect(host.textContent).toContain('壊れ.jpg：この写真は読み取れませんでした')
 })
+
+it('音声は、対応した Worker のときだけ選べる', async () => {
+  const { audioFiles } = await import('../composables/taskFeatures.js'), { taskFileError, taskFileAccept, taskFileWords } = await import('../composables/taskUploads.js')
+  const voice = new File(['x'], '引き継ぎ.M4A')
+  expect([taskFileError(voice), taskFileAccept.value.includes('.m4a')]).toEqual(['画像・PDF・文書のファイルを選んでください', false])
+  audioFiles.value = true
+  expect([taskFileError(voice), taskFileAccept.value.includes('.m4a'), taskFileWords.value]).toEqual(['', true, '画像・音声・PDF・文書'])
+  expect(taskFileError(new File(['x'], '作業.mp4'))).toContain('選んでください')
+  audioFiles.value = false
+})

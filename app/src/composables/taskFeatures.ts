@@ -15,5 +15,7 @@ export const ownFiles=ref(false)
 export const reminderOk=ref(false)
 // 作業の開始の取り消し（0.344.0 の Worker から）
 export const taskStop=ref(false)
+// 音声の添付（0.347.0 の Worker から）
+export const audioFiles=ref(false)
 // 自分のみ・全員完了の期間（0071）
 export const workPeriods=ref(false)

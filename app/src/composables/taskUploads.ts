@@ -1,17 +1,22 @@
 // やることの添付を送る前の確かめと、登録と同時に選んだ添付の送信（UX-001）。
 // 添付は端末に保存しない（この画面を開いている間だけ持つ）。Worker の決まりは worker/src/taskFiles.ts
+import { computed } from 'vue'
 import { shopCode } from './storeShopCode.js'
 import { apiFetch } from '../utils/api.js'
+import { audioFiles } from './taskFeatures.js'
+import { AUDIO_TYPES, DOC_TYPES, TASK_FILE_BYTES, TASK_FILES_MAX } from '../../../shared/taskFiles.js'
 import { isPhotoName, stripPhotoMeta, PHOTO_UNREADABLE } from '../../../shared/photoMeta.js'
 
-export const TASK_FILES_MAX = 10
-export const TASK_FILE_ACCEPT = '.jpg,.jpeg,.png,.webp,.heic,.pdf,.txt,.csv,.docx,.xlsx,.pptx'
-const MAX_BYTES = 5 * 1024 * 1024
+export { TASK_FILES_MAX }
+/** 選べる形。音声は、対応した Worker のときだけ */
+const _types = computed(() => (audioFiles.value ? [...DOC_TYPES, ...AUDIO_TYPES] : DOC_TYPES))
+export const taskFileAccept = computed(() => _types.value.map(x => `.${x}`).join())
+export const taskFileWords = computed(() => (audioFiles.value ? '画像・音声・PDF・文書' : '画像・PDF・文書'))
 
 /** 送れないファイルなら理由。送れるなら '' */
 export function taskFileError(file: File): string {
-  if (!file.size || file.size > MAX_BYTES) return '空ではない5MB以内のファイルを選んでください'
-  if (!TASK_FILE_ACCEPT.split(',').some(x => file.name.toLowerCase().endsWith(x))) return '画像・PDF・文書のファイルを選んでください'
+  if (!file.size || file.size > TASK_FILE_BYTES) return '空ではない5MB以内のファイルを選んでください'
+  if (!_types.value.some(x => file.name.toLowerCase().endsWith(`.${x}`))) return `${taskFileWords.value}のファイルを選んでください`
   return ''
 }
 

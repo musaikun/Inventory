@@ -32,11 +32,12 @@ export async function show(label) {
   if (slot(label)) await click(slot(label))
 }
 export const times = () => [...sheet().querySelectorAll('input[type=time]')]
-/** その日付のカレンダーの日。今月に無ければ次・前の月へ */
-export async function dayCell(label, k, way = '次の月') {
+/** その日付のカレンダーの日。出ている月に無ければ、次か前の月へ */
+export async function dayCell(label, k) {
   await show(label)
   const cell = () => panel().querySelector(`.jm-c[data-date="${k}"]:not(.out)`)
-  if (!cell()) await click(panel().querySelector(`[aria-label="${way}"]`))
+  const first = panel().querySelector('.jm-c[data-date]:not(.out)').dataset.date
+  if (!cell()) await click(panel().querySelector(`[aria-label="${k < first ? '前の月' : '次の月'}"]`))
   return cell()
 }
 export const pickDay = async (label, k) => click(await dayCell(label, k))

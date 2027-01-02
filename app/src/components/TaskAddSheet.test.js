@@ -101,7 +101,7 @@ describe('種類ごとに、要る欄だけを出す', () => {
     await staff(TEAM)
     await mount({ startKind: 'event', date: key(-3) })
     expect([title(), tiles()]).toEqual(['予定を追加', ['日付', '時刻', 'メモ']])
-    expect((await dayCell('日付', key(-1), '前の月')).disabled).toBe(false)
+    expect((await dayCell('日付', key(-1))).disabled).toBe(false)
     await pickDay('日付', key(0))
     await type(nameIn(), '改装'); await show('時刻'); await type(times()[0], '10:00'); await type(times()[1], '09:30')
     expect([why(), go().disabled]).toEqual(['終わりの時刻は10:00より後にしてください', true])

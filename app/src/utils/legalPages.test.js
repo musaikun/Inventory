@@ -46,6 +46,8 @@ describe('公開legalページ: 配信物としての存在と体裁', () => {
     expect(imgSrc).toContain('https://inventory-sync-pro-review.yuya-takaki.workers.dev')
   })
 
+  it('添付した音声は blob で鳴らす。CSP の media-src で許す', () => { expect(read('app/public/_headers')).toContain("media-src 'self' blob:;") })
+
   it.each(PUBLIC_PAGES)('%s が app/public にあり、Pages にそのまま配信される', (p) => {
     expect(exists(p)).toBe(true)
     expect(read(p).length).toBeGreaterThan(1000)

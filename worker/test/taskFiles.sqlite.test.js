@@ -42,6 +42,12 @@ it('写真は位置情報を除いて保存し、写真として読めないも�
   expect((await call('POST','','写真.jpg')).status).toBe(400)
   expect(objects.size).toBe(1)
 })
+it('音声を付けられる。動画と、形の名前が無いものは断る',async()=>{
+  const {call,objects}=await setup()
+  for(const n of ['引き継ぎ.m4a','朝礼.MP3','a.wav','a.aac']) expect((await call('POST','',n)).status,n).toBe(200)
+  for(const n of ['a.mp4','a.mov','a.webm','m4a','a.constructor']) expect((await call('POST','',n)).status,n).toBe(400)
+  expect(objects.size).toBe(4)
+})
 it('形式・完了・閲覧制限を検査する',async()=>{
   const {h,call,token}=await setup()
   expect((await call('POST','','data.html')).status).toBe(400)

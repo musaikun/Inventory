@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 登録と同時に付ける添付を選ぶ（送るのは登録の後・taskUploads.ts） */
 import { nextTick, ref } from 'vue'
-import { TASK_FILE_ACCEPT, TASK_FILES_MAX, readyTaskFile } from '../composables/taskUploads.js'
+import { TASK_FILES_MAX, taskFileAccept, taskFileWords, readyTaskFile } from '../composables/taskUploads.js'
 
 const files = defineModel<File[]>({ required: true })
 const error = ref('')
@@ -23,8 +23,8 @@ async function pick(e: Event) {
 
 <template>
   <div class="fp">
-    <label v-if="files.length < TASK_FILES_MAX">添付（画像・PDF・文書、各5MBまで）
-      <input type="file" multiple :accept="TASK_FILE_ACCEPT" @change="pick" />
+    <label v-if="files.length < TASK_FILES_MAX">添付（{{ taskFileWords }}、各5MBまで）
+      <input type="file" multiple :accept="taskFileAccept" @change="pick" />
     </label>
     <div v-for="(f, i) in files" :key="i" class="one">
       <span>{{ f.name }}</span>
