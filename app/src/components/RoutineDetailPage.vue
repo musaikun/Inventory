@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 繰り返し（と1回だけのチェック表）の詳細（UX-001・User 2027-01-01）。ホーム・カレンダー・業務管理・記録のどこから押しても、この1つの画面が開く。
- * - その回の項目に✓を付ける。誰がいつ付けたかを項目ごとに出す（時刻はサーバーが刻む）。「なし」は理由つきで今日はなし（済みに数える）
+ * - その回の項目に✓を付ける。誰がいつ付けたかを項目ごとに出す（時刻はサーバーが刻む）。「スキップ」は理由つきで今日はなし（済みに数える）
  * - 外せるのは付けた人がその日のうち（管理者はいつでも）。先の日は見るだけ
  * - 日を渡されなければ今日。今日が予定の日でなければ、項目を見るだけ
  */
@@ -40,7 +40,7 @@ const simple = computed(() => isSimple(cl.value)), repeats = computed(() => repe
 const future = computed(() => date.value > today), canMark = computed(() => !!run.value && !future.value && canMarkChecklist(cl.value))
 const mark = (id: string): Record<string, unknown> | null => { const m = run.value?.marks[id]; return isRecord(m) ? m : null }
 const hm = (iso: unknown) => { if (typeof iso !== 'string') return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
-const said = (id: string) => { const m = mark(id); return m ? [m.s === 'skip' ? `今日はなし${m.reason ? `（${String(m.reason)}）` : ''}` : '', m.by, hm(m.at)].filter(Boolean).join(' ') : '' }
+const said = (id: string) => { const m = mark(id); return m ? [m.s === 'skip' ? `スキップ${m.reason ? `（${String(m.reason)}）` : ''}` : '', m.by, hm(m.at)].filter(Boolean).join(' ') : '' }
 const own = computed(() => (Array.isArray(cl.value?.items) ? cl.value.items.filter(isRecord) : []))
 const items = computed((): WorkItem[] => (run.value?.items ?? own.value).map(it => {
   const id = String(it.id), m = mark(id)
@@ -83,7 +83,7 @@ function tick(id: string) {
   void put(id, m ? null : 'done')
 }
 async function none(id: string) {
-  const why = await askText({ title: '今日はなしにする', body: `「${items.value.find(x => x.id === id)?.text ?? ''}」を、この回はやらないことにします。済みに数えます。`, placeholder: '理由（書かなくてもかまいません）', maxLength: CL_ITEM_MAX, allowEmpty: true, ok: '今日はなし' })
+  const why = await askText({ title: 'この項目をスキップ', body: `「${items.value.find(x => x.id === id)?.text ?? ''}」を、この回はやらないことにします。済みに数えます。`, placeholder: '理由（書かなくてもかまいません）', maxLength: CL_ITEM_MAX, allowEmpty: true, ok: 'スキップする' })
   if (why !== null) await put(id, 'skip', why.trim())
 }
 

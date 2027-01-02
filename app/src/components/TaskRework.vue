@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 済んだ業務の再対応（モックの receipt）。依頼（理由・期限）→ 完了した人が 対応する／対応不要 → 依頼した人が確認するか管理者へ。
- * 管理者は理由を付けて未完了に戻せる。詳細の帯の1つめのボタンから開くシートの中身（出し分けは taskUndo.ts・送るのは親）
+ * 管理者は理由を付けて済みを戻せる。詳細の帯の1つめのボタンから開くシートの中身（出し分けは taskUndo.ts・送るのは親）
  */
 import { ref } from 'vue'
 import { askText } from '../composables/askConfirm.js'

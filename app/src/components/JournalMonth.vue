@@ -257,7 +257,7 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部済み',
 .jm-c .lanes { flex: none; }
 .jm-span { align-self: start; z-index: 1; height: 14px; margin-left: 2px; margin-right: 2px; padding: 0 5px; border: none; border-radius: 5px; font: inherit; font-size: 9.5px; font-weight: 800; line-height: 14px; color: #fff;
   text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; min-width: 0; }
-.jm-span.doing { background: #3b82f6; } .jm-span.wait { background: #64748b; } .jm-span.stale { background: #d97706; } .jm-span.over { background: #dc2626; } .jm-span.task { background: #0f766e; }
+.jm-span.doing { background: #2563eb; } .jm-span.wait { background: #64748b; } .jm-span.stale { background: #b45309; } .jm-span.over { background: #dc2626; } .jm-span.task { background: #0f766e; }
 .jm-span.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
 .jm-span.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
 .jm-span.fut { opacity: .55; }
@@ -288,6 +288,6 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部済み',
 .jm-leg span { display: flex; align-items: center; gap: 4px; }
 .jm-leg i { box-sizing: border-box; width: 14px; height: 5px; border-radius: 3px; }
 .jm-leg i.y { background: #22a55a; } .jm-leg i.p { background: #e89b0c; } .jm-leg i.x { background: #dc3b3b; } .jm-leg i.f { border: 1.5px solid #7f9aa3; }
-.jm-leg i.pg, .jm-leg i.tk { height: 9px; background: #3b82f6; } .jm-leg i.tk { background: #0f766e; }
+.jm-leg i.pg, .jm-leg i.tk { height: 9px; background: #2563eb; } .jm-leg i.tk { background: #0f766e; }
 .jm-leg i.ev { height: 9px; border: 1.5px solid #c2410c; background: #fff7ed; }
 </style>

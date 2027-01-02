@@ -14,7 +14,7 @@ export const waitWords = (t: Task): string => `待ち ${t.waitNote ?? ''}`.trim(
 export const isReturned = (t: Task): boolean => !!t.returnedBy && t.assign === 'none' && !t.doneAt
 const REPEATED = 3
 
-/** 再対応・未完了に戻されたこと（attentionOf の先に見るもの）。無ければ '' */
+/** 再対応・済みが戻されたこと（attentionOf の先に見るもの）。無ければ '' */
 function _reworkAttention(t: Task, me: Viewer, now: number): string {
   if (t.rework === 'received') return '再対応の依頼'
   if (t.rework === 'sent' && t.reworkAnswer && !t.reworkEscalated) return '対応不要の回答'

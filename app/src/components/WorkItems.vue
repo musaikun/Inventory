@@ -16,7 +16,7 @@ const emit = defineEmits<{ pick: [id: string], skip: [id: string], act: [id: str
         <i v-if="it.tick || it.state" :class="['wi-c', it.state]" aria-hidden="true"><LineIcon :name="it.state === 'skip' ? 'minus' : 'check'" size="13" stroke="3.2" /></i>
         <i v-else-if="it.go" class="wi-go" aria-hidden="true"><LineIcon name="right" /></i>
       </component>
-      <button v-if="it.tick && !it.state && skippable" type="button" class="wi-s" :aria-label="`${it.text}を今日はなしにする`" @click="emit('skip', it.id)">なし</button>
+      <button v-if="it.tick && !it.state && skippable" type="button" class="wi-s" :aria-label="`${it.text}をスキップする`" @click="emit('skip', it.id)">スキップ</button>
       <button v-if="it.act" type="button" class="wi-a" :disabled="busy" @click="emit('act', it.id)">{{ it.act }}</button>
     </div>
     <p v-if="!items.length && none">{{ none }}</p>

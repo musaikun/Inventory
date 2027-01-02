@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 定期1つの日ごとの記録（詳細の「記録」→「日ごとの記録」。形は業務の詳細と同じ・UX-001）。
- * 日ごとに1行。未完了・手つかずは赤で残す。「今日はなし」は理由つき。押すとその日の回を開く
+ * 日ごとに1行。未完了・手つかずは赤で残す。「スキップ」は理由つき。押すとその日の回を開く
  */
 import WorkPage from './WorkPage.vue'
 import WorkItems, { type WorkItem } from './WorkItems.vue'
@@ -34,14 +34,14 @@ const missing = (h: HistoryDay) => h.slots.flatMap(s => s.items.filter(it => !s.
 const skips = (h: HistoryDay) => h.slots.flatMap(s => s.items.filter(it => _mk(s, it.id).s === 'skip').map(it => { const why = _mk(s, it.id).reason; return `${it.text}${why ? `（${String(why)}）` : ''}` }))
 const openSlot = (h: HistoryDay) => (h.slots.find(s => !s.complete) ?? h.slots[0])?.slot ?? ''
 const done = (h: HistoryDay) => h.status === 'done' || h.status === 'skip'
-/** 2行目: 結果（抜けは赤）・だれがいつ・なしにした項目。3行目: 回ごとの結果と、付けていない項目 */
+/** 2行目: 結果（抜けは赤）・だれがいつ・スキップした項目。3行目: 回ごとの結果と、付けていない項目 */
 function item(h: HistoryDay): WorkItem {
   const bad = h.status === 'none' || h.status === 'partial'
   const when = h.names.length ? `${h.names.join('・')} ${hm(h.from)}${h.to !== h.from ? `〜${hm(h.to)}` : ''}` : ''
   const slots = h.totalSlots > 1 ? h.slots.map(s => `${s.slot} ${s.complete ? '済み' : s.started ? '途中' : 'まだ'}`).join('・') : ''
   return {
     id: h.date, text: md(h.date), go: true, warn: bad ? badge(h) : undefined,
-    sub: [bad ? '' : badge(h), when, skips(h).length ? `今日はなし：${skips(h).join('、')}` : ''].filter(Boolean).join(' ・ '),
+    sub: [bad ? '' : badge(h), when, skips(h).length ? `スキップ：${skips(h).join('、')}` : ''].filter(Boolean).join(' ・ '),
     note: [slots, !done(h) && missing(h).length && h.status !== 'none' ? `まだ：${missing(h).join('、')}` : ''].filter(Boolean).join('\n') || undefined,
   }
 }

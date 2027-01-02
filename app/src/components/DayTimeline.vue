@@ -13,6 +13,7 @@ import DayRow from './DayRow.vue'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { fmtDuration } from '../services/journalRecords.js'
 import { useVerticalSwipe } from '../composables/useSwipe.js'
+import type { LoadState } from '../composables/useHomeLoad.js'
 import type { TlRow, buildDayTimeline } from '../services/dayTimeline.js'
 
 /** たたんだ棚卸の区間の「進み方」の1行（中身の行の代わりに出す） */
@@ -26,8 +27,9 @@ const props = withDefaults(defineProps<{
   timeline: ReturnType<typeof buildDayTimeline>
   extra?: readonly { key: string, label: string, title: string, done: boolean }[]   // 自分のみ・全員完了（見るだけ）
   quick?: (x: TlRow) => boolean   // 丸を押したその場で済み・取り消しにできる行か（決まりは親）
+  load?: LoadState   // 読み込み中・取得できないときは「無い」と言い切らない
   active?: boolean   // 日を見ているか（月と横につながっていて、隠れていても置いてある）
-}>(), { extra: () => [], quick: () => true, active: true })
+}>(), { extra: () => [], quick: () => true, load: 'ok', active: true })
 const emit = defineEmits<{ close: [], step: [n: number], open: [x: TlRow], check: [x: TlRow] }>()
 const WEEK = ['日', '月', '火', '水', '木', '金', '土']
 const d = computed(() => new Date(props.date + 'T00:00:00'))
@@ -37,7 +39,7 @@ const tl = computed(() => props.timeline)
 const empty = computed(() => !props.extra.length && !tl.value.allDay.length && !tl.value.timed.length)
 const sub = computed(() => {
   if (isToday.value) return '今日'
-  if (future.value) return ''
+  if (future.value || props.load !== 'ok') return ''
   if (!tl.value.count) return empty.value ? '記録なし' : ''
   return tl.value.done === tl.value.count ? '全部済み' : tl.value.done ? '一部やり残し' : 'やり残しあり'
 })
@@ -124,7 +126,7 @@ const daySwipe = {
           <div v-if="i === nowAfter" class="dt-now"><span>{{ nowHm.replace(/^0/, '') }}</span><em></em></div>
         </template>
       </section>
-      <p v-if="empty" class="dt-empty">{{ future ? 'この日の業務はまだありません' : 'この日の業務と記録はありません' }}</p>
+      <p v-if="empty && load !== 'failed'" class="dt-empty">{{ load === 'loading' ? '読み込み中…' : future ? 'この日の業務はまだありません' : 'この日の業務と記録はありません' }}</p>
     </div>
   </section>
 </template>

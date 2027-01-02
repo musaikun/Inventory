@@ -394,9 +394,9 @@ function openApp(r: HomeRow) {
             <HomeAlerts ref="alertBox" :rows="handoffs" @open="r => emit('openItem', r)" />
             <HomeWorking v-if="working.length" :rows="working" :card="card" @check="quickCheck" @open="r => emit('openItem', r.ref)" @menu="openMenu" />
             <h3 v-if="status.events.length" class="ht-dayh">本日の予定</h3>
-            <button v-for="e in status.events" :key="e.key" type="button" :class="['ht-card', { fresh: isNew(e) }]" :data-key="e.key" :aria-label="`${isNew(e) ? '新しい予定 ' : ''}${e.title}を開く`" @click="emit('openItem', e.ref)">
+            <button v-for="e in status.events" :key="e.key" type="button" :class="['ht-card', { fresh: isNew(e) }]" :data-key="e.key" @click="emit('openItem', e.ref)">
               <span class="ht-nm">
-                <span class="ht-t1"><b>{{ e.title }}</b></span>
+                <span class="ht-t1"><span v-if="isNew(e)" class="vh">新しい予定 </span><b>{{ e.title }}</b></span>
                 <span class="ht-t2">{{ evSub(e) }}</span>
               </span><span class="ht-go" aria-hidden="true"><LineIcon name="right" /></span>
             </button>

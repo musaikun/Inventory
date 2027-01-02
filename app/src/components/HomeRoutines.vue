@@ -38,7 +38,7 @@ const toggle = (r: RoutineRow) => { const k = foldKey(r); if (!turned.delete(k))
 
 const mark = (s: SlotRun, id: string): Record<string, unknown> | null => { const m = s.marks[id]; return isRecord(m) ? m : null }
 const hm = (iso: unknown) => { if (typeof iso !== 'string') return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
-const said = (s: SlotRun, id: string) => { const m = mark(s, id); return m ? [m.s === 'skip' ? '今日はなし' : '', typeof m.by === 'string' ? m.by : '', hm(m.at)].filter(Boolean).join(' ') : '' }
+const said = (s: SlotRun, id: string) => { const m = mark(s, id); return m ? [m.s === 'skip' ? 'スキップ' : '', typeof m.by === 'string' ? m.by : '', hm(m.at)].filter(Boolean).join(' ') : '' }
 const timeOf = (r: RoutineRow) => (r.late ? { time: '遅れ', tone: 'late' } : { time: r.s.slot.replace(/^0/, '') })
 const err = ref('')
 const busy = reactive(new Set<string>())
@@ -67,7 +67,7 @@ const detail = (s: SlotRun) => emit('open', { type: 'list', clId: s.cl.id, slot:
       <TransitionGroup :css="false" @leave="foldOut">
         <div v-for="r in p.rows" :key="r.key">
           <div :class="['ht-card', { fin: r.s.complete }]">
-            <button type="button" class="ht-nm" :aria-label="`${r.name}を開く`" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="[r.when, r.simple && r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''].filter(Boolean).join(' ・ ')" /></button>
+            <button type="button" class="ht-nm" @click="detail(r.s)"><span class="ht-t1"><b>{{ r.name }}</b></span><HomeRowSub v-bind="timeOf(r)" :sub="[r.when, r.simple && r.s.complete ? said(r.s, r.s.items[0]?.id ?? '') : ''].filter(Boolean).join(' ・ ')" /></button>
             <template v-if="r.simple">
               <button v-for="it in r.s.items" :key="it.id" type="button" :class="['ht-ck', { yes: mark(r.s, it.id) }]" :aria-pressed="!!mark(r.s, it.id)" :aria-label="`${r.name}を済みにする`" @click="tick(r.s, it)"><LineIcon name="check" size="12" stroke="3.2" /></button>
             </template>

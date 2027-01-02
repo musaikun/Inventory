@@ -64,7 +64,7 @@ const close = () => run('close', '対応不要で終了しました', { title: '
     <button v-if="isReturned(task) && canEdit" type="button" class="pri" @click="emit('assign')">担当を決める</button>
   </div>
   <div v-if="top && usable && task.reopenReason != null" class="tf note">
-    <strong>管理者が未完了に戻しました</strong>
+    <strong>管理者が済みを戻しました</strong>
     <p>{{ task.reopenReason }}</p>
     <button type="button" class="pri" :disabled="busy" @click="run('ackReopen', '確認しました')">確認しました</button>
   </div>

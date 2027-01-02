@@ -36,8 +36,8 @@ const hold = useHold(() => { if (props.task) emit('menu', props.task.id) }, () =
   <div :class="['ht-card', { done, fresh, ask: task?.kind === 'staff_join' && isAdmin }]" :data-key="r.key"
     @pointerdown="hold.pointerdown" @pointermove="hold.pointermove" @pointerup="hold.pointerup" @pointercancel="hold.pointercancel" @pointerleave="hold.pointerleave"
     @contextmenu="hold.contextmenu" @click.capture="hold.clickCapture">
-    <button type="button" class="ht-nm" :aria-label="`${fresh ? '新しい業務 ' : ''}${r.title}を開く`" @click="emit('open')">
-      <span class="ht-t1"><b>{{ r.title }}</b></span>
+    <button type="button" class="ht-nm" @click="emit('open')">
+      <span class="ht-t1"><span v-if="fresh" class="vh">新しい業務 </span><b>{{ r.title }}</b></span>
       <HomeRowSub :lead="lead" :time="plain ? '' : right" :tone="tone" :who="plain ? '' : who" :sub="sub" />
       <HomeBars v-if="bars.length" :bars="bars" />
     </button>

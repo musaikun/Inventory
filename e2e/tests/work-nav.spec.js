@@ -38,3 +38,43 @@ test('カレンダーは月でも日でもボタンが動かず、完了履歴�
   await expect(page.locator('.wp [data-k=table]')).toHaveAttribute('aria-pressed', 'true')
   expect(taps, '繰り返しの実施の履歴').toBe(3)
 })
+
+test('カレンダー: 遅い・取得できないときに「業務はありません」と言い切らない。見出しと帯は動かず、再読み込みで直る', async ({ page }) => {
+  acceptDialogs(page)
+  await page.goto('/')
+  await registerStore(page, '電波の店')
+  let mode = 'slow', free = () => {}
+  const held = new Promise(r => { free = r })
+  await page.route(/\/store\/[^/]+\/tasks(\?|$)/, async r => {
+    if (r.request().method() !== 'GET') return r.continue()
+    if (mode === 'down') return r.abort()
+    if (mode === 'slow') await held
+    return r.continue()
+  })
+  await page.getByRole('button', { name: 'カレンダーを開く' }).tap()
+  const jp = page.locator('.jp'), dt = jp.locator('.dt'), miss = jp.getByRole('alert')
+  const places = () => jp.evaluate(el => ['.wd', '.jm-hd h2'].map(s => Math.round(el.querySelector(s).getBoundingClientRect().y)).join())
+  await expect.poll(async () => Math.round((await jp.locator('.wd').boundingBox()).x)).toBe(0)
+  // 明日を開く（登録したばかりの店でも業務が無い日）
+  await jp.locator('.jm-c.today').tap({ position: { x: 20, y: 12 } })
+  await jp.getByRole('button', { name: '次の日' }).tap()
+  await expect(dt).toHaveCount(1)
+  await expect(dt).toContainText('読み込み中…')
+  const at = await places()
+  mode = 'down'; free()
+  await jp.getByRole('button', { name: '戻る' }).tap()
+  await expect(jp.locator('.jp-main')).toHaveClass(/cal/)
+  await jp.getByRole('button', { name: '戻る' }).tap()
+  await expect(jp).toHaveCount(0)
+  await page.getByRole('button', { name: 'カレンダーを開く' }).tap()
+  await expect(miss).toContainText('取得できませんでした')
+  await expect.poll(places).toBe(at)
+  await jp.locator('.jm-c.today').tap({ position: { x: 20, y: 12 } })
+  await jp.getByRole('button', { name: '次の日' }).tap()
+  await expect(dt).toHaveCount(1)
+  await expect(dt).not.toContainText('ありません')
+  mode = 'ok'
+  await miss.getByRole('button', { name: '再読み込み' }).tap()
+  await expect(miss).toHaveCount(0)
+  await expect(dt).toContainText('この日の業務はまだありません')
+})

@@ -22,5 +22,6 @@ export function useCalendarWork(selected:Ref<string>){
     }))
     return [...mine,...groups,...coming]
   }
-  return {onDay,selectedWork:computed(()=>onDay(selected.value))}
+  const part=(x:typeof personal|typeof group)=>computed(()=>({tried:x.tried.value,failed:x.failed.value,load:x.load}))
+  return {parts:[part(personal),part(group)],onDay,selectedWork:computed(()=>onDay(selected.value))}
 }

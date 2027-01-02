@@ -417,6 +417,27 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
   })
 })
 
+describe('取得できないとき（UX-001・信頼）', () => {
+  it('「業務はありません」と言い切らず、取得できないことと再読み込みを出す。取れたら消える', async () => {
+    const { shopCode } = await import('../composables/storeShopCode.js')
+    const store = await import('../composables/useStore.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    shopCode.value = 'ABC123'
+    store.loadChecklistsFromD1.mockResolvedValue({ ok: true, checklists: [], runs: [] })
+    store.loadTasksFromD1.mockResolvedValue(null)
+    const { default: JournalPage } = await import('./JournalPage.vue')
+    await mount(JournalPage)
+    await vi.waitFor(() => expect(host.querySelector('.lm')?.textContent).toContain('取得できませんでした'))
+    await openDay(localDateKey())
+    expect(host.querySelector('.dt').textContent).not.toContain('ありません')
+    store.loadTasksFromD1.mockResolvedValue([])
+    await click(btn('再読み込み'))
+    await vi.waitFor(() => expect(host.querySelector('.lm')).toBeNull())
+    expect(host.querySelector('.dt').textContent).toContain('この日の業務と記録はありません')
+    shopCode.value = ''
+  })
+})
+
 describe('一覧・カレンダーの切り替え（タブと横に払う・D-066）', () => {
   const touch = (el, type, x, y = 200) => {
     const ev = new Event(type, { bubbles: true })

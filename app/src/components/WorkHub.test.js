@@ -63,13 +63,13 @@ describe('業務管理', () => {
     const S = await import('../composables/useStore.js')
     S.shopCode.value = 'T1'
     await mount()
-    await vi.waitFor(() => expect(document.querySelector('.wh-miss')).not.toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('.lm')).not.toBeNull())
     await click(btn('停止中')); await click(btn('終了済み'))
     const q = document.querySelector('.wh-q'); q.value = 'どこにも無い'; q.dispatchEvent(new Event('input')); await tick()
     expect(document.querySelector('.wp-sec > p')).toBeNull()
     api.apiFetch.mockImplementation(async p => (String(p).includes('/checklists') ? { ok: true, checklists: [], runs: [] } : String(p).includes('?') && /personal|groups/.test(p) ? {} : []))
     await click(btn('再読み込み'))
-    await vi.waitFor(() => expect(document.querySelector('.wh-miss')).toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('.lm')).toBeNull())
   })
   it('消した繰り返しは削除済みに出て、元に戻すと一覧へ帰る', async () => {
     const api = await import('../utils/api.js')

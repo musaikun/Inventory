@@ -16,14 +16,14 @@ export const flowUsable = (t: Task): boolean => hasFlow(t) && isAuthenticated.va
 export const canManageFlow = (t: Task): boolean => flowUsable(t) && (isMeId(t.createdById) || !currentStaff.value || isAdmin.value)
 
 export interface ReworkOp { op: string, label: string, done: string, /** 理由を訊く */ why?: { hint: string, ok: string, body: string } }
-const REOPEN: ReworkOp = { op: 'reopen', label: '未完了に戻す', done: '未完了に戻しました' }
+const REOPEN: ReworkOp = { op: 'reopen', label: '済みを戻す', done: '済みを戻しました' }
 const _usable = (t: Task) => !!t.doneAt && !!t.rework && isAuthenticated.value && !!shopCode.value
 
 /** 完了した人・依頼した人が選べること */
 function _ofMine(t: Task): ReworkOp[] {
   const flow = hasFlow(t)
   if (t.rework === 'mine') return [REOPEN]
-  if (t.rework === 'received') return flow ? [{ ...REOPEN, label: '対応する（未完了に戻す）' }, { op: 'declineRework', label: '対応不要と答える', done: '回答を送りました', why: { hint: '対応しなくてよい理由', ok: '送る', body: '依頼した人に理由を伝えます。完了のまま残ります。' } }] : [REOPEN]
+  if (t.rework === 'received') return flow ? [{ ...REOPEN, label: '対応する（済みを戻す）' }, { op: 'declineRework', label: '対応不要と答える', done: '回答を送りました', why: { hint: '対応しなくてよい理由', ok: '送る', body: '依頼した人に理由を伝えます。完了のまま残ります。' } }] : [REOPEN]
   if (t.rework !== 'sent') return []
   const out: ReworkOp[] = [t.reworkAnswer ? { op: 'withdrawRework', label: '回答を確認しました', done: '回答を確認しました' } : { op: 'withdrawRework', label: '依頼を取り消す', done: '依頼を取り消しました' }]
   if (flow && !t.reworkEscalated && !isAdmin.value) out.push({ op: 'escalateRework', label: '管理者に確認を依頼', done: '管理者に依頼しました' })
@@ -33,7 +33,7 @@ export function reworkOps(t: Task): ReworkOp[] {
   if (!_usable(t)) return []
   const out = _ofMine(t)
   if (hasFlow(t) && isAdmin.value && t.rework !== 'mine' && t.rework !== 'received') {
-    out.push({ op: 'adminReopen', label: '理由を付けて未完了に戻す', done: '未完了に戻しました', why: { hint: '未完了に戻す理由', ok: '戻す', body: '完了した人に理由を伝えます。' } })
+    out.push({ op: 'adminReopen', label: '理由を付けて済みを戻す', done: '済みを戻しました', why: { hint: '済みを戻す理由', ok: '戻す', body: '完了した人に理由を伝えます。' } })
     if (t.rework === 'pending') out.push({ op: 'settleRework', label: '完了のまま依頼を終了する', done: '依頼を終了しました' })
   }
   return out

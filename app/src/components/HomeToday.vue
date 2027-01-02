@@ -4,6 +4,7 @@
  * 共有・自分のみ（非公開）・全員完了を1つの一覧に。先頭は要確認・進行中・本日の予定（slot top）、自分の分。見出しは自分の分の 済み / 全部。
  * 引き受けられる・担当者未定・自分以外・完了済みは、その下で開閉する。共有の行の中身は slot（HomeTop の HomeTaskCard）
  */
+import LoadMiss from './LoadMiss.vue'
 import { computed } from 'vue'
 import type { HomeRow } from '../services/homeStatus.js'
 import { byTime, type TodayRow, type TodayWho } from '../services/homeToday.js'
@@ -41,7 +42,7 @@ const badge = (list: readonly TodayRow[]) => ({ late: list.some(r => r.late), fr
 <template>
   <!-- 保存・取得の失敗は、どの種類を開いていても出す -->
   <p v-if="error" class="err" role="alert">{{ error }}</p>
-  <p v-if="load === 'failed'" class="miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="emit('retry')">再読み込み</button></p>
+  <LoadMiss v-if="load === 'failed'" @retry="emit('retry')" />
   <HomePanel k="today" class="td" title="今日のタスク" :v="v" counted @next="k => emit('next', k)">
     <template #top><slot name="top" /></template>
     <span v-if="v.left && onlyWorking" class="ht-none">自分のタスクは、ほかにありません</span>
@@ -63,7 +64,5 @@ const badge = (list: readonly TodayRow[]) => ({ late: list.some(r => r.late), fr
 
 <style scoped src="./HomeTop.css"></style>
 <style scoped>
-.miss { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 0 2px 0 14px; border-radius: 18px; background: var(--surface); font-size: 13px; color: #a43a35; }
-.miss button { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; font: inherit; font-weight: 700; color: #303130; cursor: pointer; }
 .err { margin: 0; padding: 10px 14px; border-radius: 18px; background: var(--surface); font-size: 13px; color: #a43a35; }
 </style>

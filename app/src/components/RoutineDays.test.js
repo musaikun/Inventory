@@ -1,4 +1,4 @@
-// 定期の記録: 日ごとの1行（済み・今日はなし（理由）・まだのもの）と、押すとその日の回を開く
+// 定期の記録: 日ごとの1行（済み・スキップ（理由）・まだのもの）と、押すとその日の回を開く
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick, computed } from 'vue'
 
@@ -23,7 +23,7 @@ async function mount(props) {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = ''; H.lists = []; H.runs = {} })
 
 describe('記録', () => {
-  it('済み・今日はなし（理由）・まだのものを出し、押すとその日の回を開く', async () => {
+  it('済み・スキップ（理由）・まだのものを出し、押すとその日の回を開く', async () => {
     const cl = { id: 'cl1', name: '掃除', repeat: 'daily', startDate: day(1), items: [{ id: 'a', text: '床' }, { id: 'b', text: '窓' }, { id: 'c', text: '棚' }] }
     const at = new Date().toISOString()
     H.lists = [cl]
@@ -31,8 +31,8 @@ describe('記録', () => {
     const runs = []
     await mount({ historyOf: cl, 'onOpenRun': x => runs.push(x) })
     const rec = [...document.querySelectorAll('.wi button')]
-    const y = rec.find(r => r.textContent.includes('今日はなし'))
-    expect(y.textContent).toContain('今日はなし：窓（雨）')
+    const y = rec.find(r => r.textContent.includes('スキップ'))
+    expect(y.textContent).toContain('スキップ：窓（雨）')
     expect(y.textContent).toContain('棚')
     y.click(); await tick()
     expect(runs).toHaveLength(1)

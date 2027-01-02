@@ -7,6 +7,7 @@
  * - 自分のみ／削除済み（30日のうちは元に戻せる）
  */
 import { computed, ref } from 'vue'
+import LoadMiss from './LoadMiss.vue'
 import LineIcon from './LineIcon.vue'
 import WorkPage from './WorkPage.vue'
 import WorkItems, { type WorkItem } from './WorkItems.vue'
@@ -85,7 +86,7 @@ function add() { if (tab.value === 'mine') personal.value?.open(); else if (tab.
 <template>
   <WorkPage icon="clipboard" kind="業務管理" label="業務管理" :title="TABS.find(([k]) => k === tab)?.[1] ?? ''" :count="nums[tab] == null ? '' : `${nums[tab]}件`" :tiles="tiles" :layer="`work:${tab}`" @close="emit('close')">
     <template #add><button v-if="canAdd" type="button" @click="add"><LineIcon name="plus" size="19" stroke="2.6" />追加</button></template>
-    <p v-if="load === 'failed'" class="wh-miss" role="alert"><span>最新の業務を取得できませんでした</span><button type="button" @click="retry">再読み込み</button></p>
+    <LoadMiss v-if="load === 'failed'" @retry="retry" />
     <WorkItems v-if="tab === 'fav'" label="お気に入り" :items="favorites.map(ofTemplate)" none="お気に入りはまだありません。業務を開いて、帯の「お気に入り」から入れられます" @pick="id => emit('open', { type: 'template', id })" />
     <template v-else-if="tab === 'sheets'">
       <WorkItems label="チェック表" :items="checklistTemplates.map(ofTemplate)" none="チェック表はまだありません" @pick="id => emit('open', { type: 'template', id })" />
@@ -114,6 +115,4 @@ function add() { if (tab.value === 'mine') personal.value?.open(); else if (tab.
 
 <style scoped>
 .wh-q { width: 100%; min-height: 46px; box-sizing: border-box; margin: 8px 0 0; padding: 0 12px; border: 1.5px solid #7f9aa3; border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 16px; }
-.wh-miss { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 0; font-size: 14px; color: #a43a35; }
-.wh-miss button { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 700; color: var(--icon); cursor: pointer; }
 </style>

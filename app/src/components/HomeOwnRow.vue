@@ -12,11 +12,11 @@ const emit = defineEmits<{ open: [], check: [] }>()
 </script>
 
 <template>
-  <button v-if="r.done" type="button" class="ht-card fin" :data-key="r.key" :aria-label="`${r.title}を開く`" @click="emit('open')">
-    <span class="ht-nm"><span class="ht-t1"><b>{{ r.title }}</b></span></span><span class="yes" aria-hidden="true"><LineIcon name="check" /></span>
+  <button v-if="r.done" type="button" class="ht-card fin" :data-key="r.key" @click="emit('open')">
+    <span class="ht-nm"><span class="ht-t1"><b>{{ r.title }}</b></span><span class="vh"> 済み</span></span><span class="yes" aria-hidden="true"><LineIcon name="check" /></span>
   </button>
   <div v-else :class="['ht-card', r.src]" :data-key="r.key">
-    <button type="button" class="ht-nm" :aria-label="`${r.title}を開く`" @click="emit('open')">
+    <button type="button" class="ht-nm" @click="emit('open')">
       <span class="ht-t1"><b>{{ r.title }}</b></span>
       <span v-if="r.sub" class="ht-t2">{{ r.sub }}</span>
       <HomeBars v-if="r.bars?.length" :bars="r.bars" />

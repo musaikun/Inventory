@@ -712,7 +712,7 @@ body[data-view="session"] .voice-section { padding: 12px 12px 10px; }
 /* データ更新 */
 .toast[data-type="update"]  { background: var(--primary); }
 /* 完了・保存 */
-.toast[data-type="success"] { background: #059669; }
+.toast[data-type="success"] { background: #047857; }
 /* 警告・競合 */
 .toast[data-type="warning"] { background: #d97706; }
 

@@ -32,15 +32,17 @@ import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { animateScrollLeft } from '../utils/scrollAnim.js'   // ref は上の <script> で読んでいる
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
+import LoadMiss from './LoadMiss.vue'
+import { useHomeLoad } from '../composables/useHomeLoad.js'
 import WorkDock from './WorkDock.vue'
 import DockNav from './DockNav.vue'
 import FormPage from './FormPage.vue'
 import WorkStack from './WorkStack.vue'
 import WorkAdd from './WorkAdd.vue'
 import { pullTemplates } from '../composables/useTemplates.js'
-import { pullChecklists, checklistsForDay, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
+import { checklistsForDay, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, periodTasks, overdueTasks, carriedTasks, somedayTasks, pullTasks, dueProgress, toggleTask, canToggleTask, progressTasks, isStale, type Task } from '../composables/useTasks.js'
+import { tasksOn, eventsOn, aliveEvents, periodTasks, overdueTasks, carriedTasks, somedayTasks, dueProgress, toggleTask, canToggleTask, progressTasks, isStale, type Task } from '../composables/useTasks.js'
 import { can, loadStaffNames, getSessions } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
@@ -98,11 +100,16 @@ const toToday = () => (open.value ? goDay(today) : month.value?.goToday())
 const atToday = computed(() => (open.value ? dayKey.value === today : month.value?.isThisMonth ?? true))
 
 // ── 材料 ──
-const sessions = ref<Rec[]>([])
-onMounted(async () => {
-  pullTasks(); pullChecklists(); pullTemplates(); loadStaffNames()
-  try { const r = await getSessions(); sessions.value = Array.isArray(r) ? r.filter(isRecord) : [] } catch (_) { sessions.value = [] }
-})
+const { onDay, selectedWork, parts } = useCalendarWork(dayKey)
+// 棚卸・発注の記録。取れなかったら、今ある分を残して「取得できない」と出す（0件と取り違えない）
+const sessions = ref<Rec[]>([]), sessionsGot = ref({ tried: false, failed: false, load: loadSessions })
+async function loadSessions() {
+  let failed = false
+  try { const r = await getSessions(); sessions.value = Array.isArray(r) ? r.filter(isRecord) : [] } catch { failed = true }
+  sessionsGot.value = { tried: true, failed, load: loadSessions }
+}
+onMounted(() => { void loadSessions(); pullTemplates(); loadStaffNames() })
+const { state: load, retry } = useHomeLoad([...parts, sessionsGot], () => {})
 const { getSnapshotBySessionId } = useHistory()
 const { getOrders } = useOrders()
 const { getMovements } = useMovements()
@@ -135,7 +142,6 @@ const _noteText = (d: string) => { const n = getNote(d); return isRecord(n) && t
 /** 月のマス: 済み具合の帯と札（棚卸・発注・メモ。先の日は予定を点線） */
 // 帯: 過ぎた日は 全部済み／一部／やり残し。今日から先で登録した業務があれば青の「予定あり」（User決定 2026-11-07）。
 // 毎日・毎週のルーティンだけでは青にしない（どの日も青くなって見分けられない）。1回きりのやること・チェック表で数える
-const {onDay,selectedWork}=useCalendarWork(dayKey)
 function dayInfo(d: string) {
   const extras=onDay(d)
   const ts = _plain(d).filter(t => d >= today || !_running(t))   // 期間の終わっていないものは、始めた日のやり残しにしない
@@ -259,7 +265,7 @@ onUnmounted(() => clearTimeout(_okT))
       <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']">
         <div class="jp-pane" :inert="!open || undefined">
           <Transition :name="`jp-${dayAnim}`">
-            <DayTimeline :key="dayKey" :date="dayKey" :active="open" :today="today" :timeline="timeline" :extra="selectedWork" :quick="quick" @close="closeDay" @step="stepDay" @check="check" @open="openItem">
+            <DayTimeline :key="dayKey" :date="dayKey" :active="open" :today="today" :timeline="timeline" :extra="selectedWork" :quick="quick" :load="load" @close="closeDay" @step="stepDay" @check="check" @open="openItem">
               <template v-if="dayKey === today && pendingOrders.length" #notice>
                 <button type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)"><span>{{ orderWords }}<small>{{ orderSub }}</small></span><LineIcon name="right" /></button>
               </template>
@@ -272,6 +278,8 @@ onUnmounted(() => clearTimeout(_okT))
           </JournalMonth>
         </div>
       </div>
+      <!-- 見出しと帯を動かさないよう、中身の下・帯の上に置く -->
+      <LoadMiss v-if="load === 'failed'" class="jp-miss" @retry="retry" />
       <p v-if="err" class="jp-err" role="alert">{{ err }}</p>
     </div>
     <WorkDock :tiles="quickAdd" @back="open ? closeDay() : emit('close')">
@@ -305,6 +313,7 @@ onUnmounted(() => clearTimeout(_okT))
 .jp-next-leave-to, .jp-prev-enter-from { transform: translateY(-100%); }
 @media (prefers-reduced-motion: reduce) { .jp-next-enter-active, .jp-next-leave-active, .jp-prev-enter-active, .jp-prev-leave-active { transition: none; } }
 .jp-err { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 9; margin: 0; padding: 10px 14px; border-radius: 12px; background: #fde7e4; color: #a11d1d; font-size: 14px; font-weight: 700; }
+.jp-miss { flex: none; padding: 0 18px; }
 .jp-del { color: #b42318; }
 /* 低い画面（横向き）では、すぐ登録する3つをしまって中身を広く取る（追加から選べる） */
 @media (max-height: 600px) { .jp :deep(.wd-g) { display: none; } }

@@ -27,7 +27,7 @@ it('自分の済み: 今日の分は押すだけで戻る（保存のあとの�
   use({ rework: 'mine', progress: 'doing' }).run()
   expect(reopenProgress).toHaveBeenCalledOnce()
   use({ rework: 'mine', doneAt: before }).run()
-  expect(act).toHaveBeenCalledWith('reopen', '未完了に戻しました')
+  expect(act).toHaveBeenCalledWith('reopen', '済みを戻しました')
   use({ doneAt: before }).run()
   expect(undoDoneWork, '再対応の対象でない前の日の分は、理由（任意）を訊く').toHaveBeenCalledOnce()
 })
