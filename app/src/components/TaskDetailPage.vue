@@ -33,7 +33,7 @@ import { taskOptions } from '../composables/taskFeatures.js'
 import { timeWords } from '../../../shared/taskTime.js'
 import { localDateKey } from '../utils/localDate.js'
 
-// seed: 端末に残していない古い業務（完了履歴で取り寄せたもの）
+// seed: 端末に残していない古い業務（完了済みで取り寄せたもの）
 const props = defineProps<{ taskId: string, seed?: Task | null }>()
 const emit = defineEmits<{ close: [], open: [x: WorkOpen], add: [req: Record<string, unknown>] }>()
 

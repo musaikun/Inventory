@@ -18,7 +18,7 @@ const emit = defineEmits<{ add: [req: Record<string, unknown>] }>()
 interface Layer { key: number, x: WorkOpen, seed?: Task }
 const stack = ref<Layer[]>([])
 let _n = 0
-/** seed: 端末に残していない古い業務（完了履歴で取り寄せたもの） */
+/** seed: 端末に残していない古い業務（完了済みで取り寄せたもの） */
 function open(x: WorkOpen, seed?: Task) { stack.value = [...stack.value, { key: ++_n, x, seed }] }
 const close = (key: number) => { stack.value = stack.value.filter(l => l.key !== key) }
 const openRun = (r: { cl: { id: string }, date: string, slot: string }) => open({ type: 'routine', id: r.cl.id, date: r.date, slot: r.slot })

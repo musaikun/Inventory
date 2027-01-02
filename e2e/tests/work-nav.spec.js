@@ -4,7 +4,7 @@ import { acceptDialogs, registerStore } from './helpers.js'
 
 test.use({ viewport: { width: 360, height: 640 } })
 
-test('カレンダーは月でも日でもボタンが動かず、完了履歴と日の登録まで3回で着く', async ({ page }) => {
+test('カレンダーは月でも日でもボタンが動かず、完了済みと日の登録まで3回で着く', async ({ page }) => {
   acceptDialogs(page)
   await page.goto('/')
   await registerStore(page, '行き来の店')
@@ -32,8 +32,8 @@ test('カレンダーは月でも日でもボタンが動かず、完了履歴�
 
   taps = 0
   await tap(page.getByRole('button', { name: '業務管理を開く' }))
-  await tap(page.locator('.wp').getByRole('button', { name: '完了履歴' }))
-  await expect(page.locator('.wp h2').first()).toHaveText('完了履歴')
+  await tap(page.locator('.wp').getByRole('button', { name: '完了済み' }))
+  await expect(page.locator('.wp h2').first()).toHaveText('完了済み')
   await tap(page.locator('.wp [data-k=table]'))
   await expect(page.locator('.wp [data-k=table]')).toHaveAttribute('aria-pressed', 'true')
   expect(taps, '繰り返しの実施の履歴').toBe(3)

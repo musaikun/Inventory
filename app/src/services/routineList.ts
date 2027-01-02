@@ -2,7 +2,7 @@ import { onBreak, validBreaks } from '../../../shared/routineBreaks.js'
 import { endedBefore, repeatKind, slotsOf, whenLabel } from './checklistSchedule.js'
 import { isRecord } from '../composables/configShape.js'
 
-/** 業務管理の「繰り返し」の分け方: 0 稼働中 / 1 停止中（お休みにしたもの）/ 2 終了済み（1回だけで、その日が過ぎたもの・終了日を過ぎたもの） */
+/** 繰り返しの今: 0 動いている / 1 停止中（一時停止にしたもの）/ 2 終了（1回だけで、その日が過ぎたもの・終了日を過ぎたもの） */
 export function routineState(cl: unknown, today: string): 0 | 1 | 2 {
   if (!isRecord(cl)) return 0
   if (repeatKind(cl) === 'none' && typeof cl.startDate === 'string' && cl.startDate < today) return 2

@@ -59,7 +59,7 @@ function remove() { if (deleteTask(props.task)) emit('close') }
       <h4>変更</h4>
       <ChangeLog target="task" :ids="[task.id]" :folded="false" />
       <h4>業務管理</h4>
-      <button type="button" class="l" @click="hub('done')">完了履歴の一覧を見る</button>
+      <button type="button" class="l" @click="hub('done')">完了済みの一覧を見る</button>
     </template>
     <template v-else-if="open === 'fav'">
       <template v-if="fav">

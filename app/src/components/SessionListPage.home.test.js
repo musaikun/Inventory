@@ -527,7 +527,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(host.querySelector('.hh')).toBeNull()
     await click(shortcut('業務管理'))
     const wh = document.body.querySelector('.wp')
-    await click(btn(wh, '完了履歴'))
+    await click(btn(wh, '完了済み'))
     expect(wh.querySelector('.dh')).not.toBeNull()
     await click(btn(wh, '削除済み'))
     const row = wh.querySelector(`.wi[data-id="${t.id}"]`)

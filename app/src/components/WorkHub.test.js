@@ -1,4 +1,4 @@
-// 業務管理: 帯の6つの一覧、繰り返しの状態と検索、履歴の種類
+// 業務管理: 帯の6つの一覧、繰り返しの並びと検索、履歴の種類
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
@@ -10,6 +10,7 @@ async function click(el) { el.click(); await tick() }
 const names = () => [...document.querySelectorAll('.wi b')].map(b => b.textContent)
 async function mount(props = {}) {
   localStorage.setItem('inventory_checklists_v1', JSON.stringify({ runs: {}, lists: [
+    { id: 'c0', name: '古い当番', items: [], repeat: 'daily', startDate: '2026-01-01', endDate: '2026-02-01', dueTimes: [] },
     { id: 'c1', name: '開店チェック', items: [{ id: 'a', text: '照明' }], repeat: 'daily', startDate: '2026-01-01', dueTimes: [] },
     { id: 'c2', name: '棚の掃除', items: [], repeat: 'weekly', repeatDays: '1', startDate: '2026-01-01', dueTimes: [] },
     { id: 'c3', name: '夏の準備', items: [], repeat: 'daily', startDate: '2026-01-01', dueTimes: [], paused: true },
@@ -24,28 +25,28 @@ beforeEach(() => { localStorage.clear(); vi.resetModules() })
 afterEach(() => { app?.unmount(); host?.remove(); document.body.innerHTML = '' })
 
 describe('業務管理', () => {
-  it('稼働中・停止中・終了済みに分け、名前で探せる', async () => {
-    await mount()
-    expect([...document.querySelectorAll('[aria-label="状態"] button')].map(b => b.textContent)).toEqual(['稼働中 2', '停止中 1', '終了済み 0'])
-    expect(names()).toEqual(['開店チェック', '棚の掃除'])
+  it('繰り返しは1つの一覧。終わったもの・止めたものは行に書いて下に並べ、名前で探せる', async () => {
+    await mount({ initialTab: 'repeat' })
+    expect(document.querySelector('[aria-label="状態"]')).toBeNull()
+    expect([...document.querySelectorAll('.wi')].map(x => [x.querySelector('b').textContent, x.querySelector('small').textContent.split(' ・ ')[0]])).toEqual([['開店チェック', '毎日'], ['棚の掃除', '毎週 月'], ['夏の準備', '停止中'], ['古い当番', '終了']])
+    expect(document.querySelector('h2').textContent).toContain('4件')
     const q = document.querySelector('.wh-q'); q.value = '掃除'; q.dispatchEvent(new Event('input')); await tick()
     expect(names()).toEqual(['棚の掃除'])
-    await click(btn('終了済み'))
-    expect(names()).toEqual([])
     // 1回だけのチェック表は「チェック表」に並べる
-    await click([...document.querySelectorAll('.wd-g button')][2])
+    await click([...document.querySelectorAll('.wd-g button')][1])
     expect(names()).toEqual(['大掃除'])
   })
   it('帯の6つで一覧を切り替える。行を押すと詳細へ、戻るで閉じる', async () => {
     await mount()
     const tiles = [...document.querySelectorAll('.wd-g button')]
-    expect(tiles.map(b => b.querySelector('span').textContent)).toEqual(['お気に入り', '繰り返し', 'チェック表', '完了履歴', '自分のみ', '削除済み'])
-    expect(tiles.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false', 'false', 'false'])
+    expect(tiles.map(b => b.querySelector('span').textContent)).toEqual(['お気に入り', 'チェック表', '完了済み', '削除済み', '繰り返し', '自分のみ'])
+    expect(tiles.map(b => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false'])
+    await click(tiles[4])
     await click(btn('開店チェック'))
     expect(ev).toEqual([{ type: 'routine', id: 'c1' }])
     const T = await import('../composables/useTemplates.js')
     await T.saveChecklistTemplate(null, '閉店チェック', [{ text: '火の元' }]).catch(() => undefined); await tick()
-    await click(tiles[2])
+    await click(tiles[1])
     expect(document.querySelector('h2').textContent).toContain('チェック表')
     await click(btn('戻る'))
     expect(ev.at(-1)).toEqual(['close'])
@@ -62,9 +63,8 @@ describe('業務管理', () => {
     api.apiFetch.mockRejectedValue(new Error('offline'))
     const S = await import('../composables/useStore.js')
     S.shopCode.value = 'T1'
-    await mount()
+    await mount({ initialTab: 'repeat' })
     await vi.waitFor(() => expect(document.querySelector('.lm')).not.toBeNull())
-    await click(btn('停止中')); await click(btn('終了済み'))
     const q = document.querySelector('.wh-q'); q.value = 'どこにも無い'; q.dispatchEvent(new Event('input')); await tick()
     expect(document.querySelector('.wp-sec > p')).toBeNull()
     api.apiFetch.mockImplementation(async p => (String(p).includes('/checklists') ? { ok: true, checklists: [], runs: [] } : String(p).includes('?') && /personal|groups/.test(p) ? {} : []))
