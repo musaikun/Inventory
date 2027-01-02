@@ -6,7 +6,8 @@ import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProg
 import { saveChecklist, saveChecklistOnce, saveChecklistFrom, CL_NAME_MAX } from './useChecklists.js'
 import { taskOptions, routineOptions, routineEnd, workPeriods } from './taskFeatures.js'
 import { uploadTaskFiles, type FileOwner } from './taskUploads.js'
-import { isAdmin } from './useAuth.js'
+import { isAdmin, staffNames } from './useAuth.js'
+import { isMeId } from './useDeviceId.js'
 import { isRecord } from './configShape'
 import { whoOfTask, type TaskForm, type ChecklistLike, type TaskLike, type OwnLike } from './taskFormState'
 import type { RegistrationTargets } from './registrationTargets.js'
@@ -102,7 +103,8 @@ async function submit(ax: TaskSubmitAx): Promise<void> {
 
 /** 入る場所 */
 function placeOf(ax: TaskSubmitAx): string {
-  const { kind, day } = ax.f
+  const { kind, day, deadline, who } = ax.f, mine = staffNames.value.length < 2 || (who.value.startsWith('p:') && isMeId(who.value.slice(2)))
+  if (kind.value === 'task' && day.value === ax.o.today && deadline.value > day.value && mine) return 'progress'   // 何日も続く自分の業務は、今日の一番上の「進行中」
   return kind.value !== 'task' ? kind.value : !day.value ? 'someday' : day.value === ax.o.today ? 'today' : 'plan'
 }
 

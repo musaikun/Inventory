@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 業務の登録と編集。何を登録するかは先に選び（WorkKinds）、ここではその種類に要る欄だけを出す（UX-001・User 2027-01-01）。
+ * 業務の登録と編集。先に選ぶのは「何を」（タスクか予定・WorkKinds）だけ。いつ・だれ・繰り返しは、ここの欄で決める（UX-001・User 2027-01-02）。
  * 全面のページ。下の帯の6つ（日付・時刻・担当・サブタスク・メモ・その他）を押すと、上の中身だけが替わる。ボタンの場所は、何を選んでも動かさない
  * - 編集も同じ画面。種類は変えない（繰り返しにする・始める は詳細の帯から）
- * 中身は taskFormState.ts、出すボタンと登録できない理由は useTaskOptions.ts、保存は useTaskSubmit.ts
+ * 中身は taskFormState.ts、選んだ中身から種類を決めるのは useTaskTurn.ts、出すボタンと登録できない理由は useTaskOptions.ts、保存は useTaskSubmit.ts
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import FormPage from './FormPage.vue'
@@ -30,14 +30,15 @@ import { useTaskRepeat, WEEK } from '../composables/useTaskRepeat'
 import { useTaskOptions, type PanelKey, type SlotKey } from '../composables/useTaskOptions'
 import { useNameHints } from '../composables/useNameHints'
 import { useTaskSubmit } from '../composables/useTaskSubmit'
-import { entriesFor, kindInfo } from '../composables/workKinds'
+import { useTaskTurn } from '../composables/useTaskTurn'
+import { ENTRIES, kindInfo } from '../composables/workKinds'
 import { saveDraft, clearDraft } from '../composables/workDraft'
 import type { RegistrationTargets } from '../composables/registrationTargets.js'
 
 type Rec = Record<string, unknown>
 const props = withDefaults(defineProps<{
-  startKind?: Kind, someday?: boolean, date?: string   // 何を登録するか（someday は日付が未定のタスク）・既定の日（空なら今日）
-  targets?: RegistrationTargets                   // 自分のみ・複数人の保存先（無い画面では選べない）
+  startKind?: Kind, date?: string                 // 何を登録するか・既定の日（空なら今日）
+  targets?: RegistrationTargets                   // 自分のみ・複数人の保存先（無い画面では、担当の欄に出さない）
   template?: Rec, draft?: Rec     // お気に入り・下書きから
   editOf?: Rec, editEvent?: Rec, editTaskOf?: Rec, editOwn?: Rec   // 直す元（繰り返しとその日のチェック表・予定・タスクと進行中・自分のみ）
   planId?: string                                 // この予定に関係する業務として足す
@@ -49,23 +50,28 @@ const editing = !!(editOf || editEvent || editTaskOf || editOwn), locked = !!edi
 
 const today = localDateKey(), tomorrow = dayPlus(today, 1), nextWeek = dayPlus(today, 7)
 const { f, snap } = createTaskForm({
-  date: props.date, kind: props.startKind, someday: props.someday, template: asTemplate(props.template), draft: asDraft(props.draft),
+  date: props.date, kind: props.startKind, template: asTemplate(props.template), draft: asDraft(props.draft),
   editOf, editEvent, editTaskOf, editOwn,
 }, computed(() => staffNames.value), isMeId, today)
 const { kind, name, note, day, deadline, repeat, weekdays, monthDays, who, ids, files, notifyDone, adminsOnly, carryOver, onlyDate, fromDate } = f
 let clean = snap
 
-const info = computed(() => kindInfo(kind.value))
+// 種類が中身から決まる登録か。自分のみの一覧から足すとき・予定に関係する業務では変えない
+const free = !editing && !props.planId && props.startKind !== 'own'
+const info = computed(() => kindInfo(free && kind.value !== 'event' && kind.value !== 'progress' ? 'task' : kind.value))
 const heading = computed(() => `${info.value.label}を${editing ? '編集' : '追加'}`)
 const md = (d: string) => (d === today ? '今日' : d === tomorrow ? '明日' : `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`)
 const near = [{ label: '今日', day: today }, { label: '明日', day: tomorrow }]
 const { ruleText, setRepeat, toggleWeekday, repeatDays, repeatLabel } = useTaskRepeat(f, today)
+const me = computed(() => staffNames.value.find(p => isMeId(p.id))?.id)
+const { pickRule, pickWho, pickPeople, pickOwn } = useTaskTurn({ f, today, setRepeat, mine: () => (me.value ? `p:${me.value}` : '') })
+const many = computed(() => free && kind.value !== 'event' && kind.value !== 'progress' && !!props.targets.group && staffNames.value.length > 1 && (repeat.value === 'none' || !!props.targets.groupRepeat))
 const whoName = computed(() => staffNames.value.find(p => `p:${p.id}` === who.value)?.name || (editTaskOf ?? editOf)?.assigneeName || '（名前なし）')
 const oneDay = !!editOf && editOf.repeat === 'none'   // その日の1回きりのチェック表を直している
-const { meaning, more, slots, tiles, why } = useTaskOptions({ f, today, editing, locked, oneDay,
+const { meaning, more, slots, tiles, why } = useTaskOptions({ f, today, editing, locked, oneDay, free,
   endable: !editOf || isAdmin.value || isMeId(editOf.createdById), steps: !editTaskOf && !props.planId, scope: routineOptions.value && !!editOf && editOf.repeat !== 'none' && !editOf.paused,
   groupRepeat: () => !!props.targets.groupRepeat, repeatLabel: () => repeatLabel.value, dayLabel: md, whoName: () => whoName.value })
-const { hints, got, settle, undo } = useNameHints({ f, today, auto: !editing && !props.template && !props.draft && !props.date && !props.someday, setRepeat, meaning: () => meaning.value, canRepeat: () => !props.planId && (kind.value === 'task' || kind.value === 'own' || (kind.value === 'group' && !!props.targets.groupRepeat)) })
+const { hints, got, settle, undo } = useNameHints({ f, today, auto: !editing && !props.template && !props.draft && !props.date, setRepeat, meaning: () => meaning.value, canRepeat: () => !props.planId && (kind.value === 'task' || kind.value === 'own' || (kind.value === 'group' && !!props.targets.groupRepeat)) })
 
 // 終わる日に選べる最初の日。繰り返しは始める日と同じでもよい（1日だけなら期間にしない）
 const endMin = computed(() => { const from = day.value || today; return repeat.value !== 'none' ? (from > today ? from : today) : dayPlus(from, 1) })
@@ -76,11 +82,11 @@ watch(day, d => {
 })
 
 // ── 下の帯で選んだ1つの中身を、上に出す ──
-const open = ref<PanelKey>('day'), slot = ref<SlotKey | ''>(''), panel = ref<HTMLElement | null>(null)
+const open = ref<PanelKey>('day'), slot = ref<SlotKey | ''>(kind.value === 'repeat' ? 'rule' : ''), panel = ref<HTMLElement | null>(null)
 const dock = computed(() => tiles.value.map(t => ({ ...t, pressed: shown.value === t.k, run: t.off ? undefined : () => show(t.k) })))
 const shown = computed(() => (tiles.value.find(t => t.k === open.value && !t.off) ?? tiles.value.find(t => !t.off))?.k)
 const part = computed(() => slots.value.find(x => x.k === slot.value && !x.off) ?? slots.value[0])
-watch(kind, () => { open.value = 'day'; slot.value = '' })   // 種類が替わったら、その種類の最初に決めるものから
+watch(kind, k => { if (k === 'repeat') slot.value = 'rule' })   // 名前の言葉から繰り返しになったときも、決まった中身を見せる
 async function show(k: PanelKey) {
   open.value = k
   await nextTick()
@@ -88,10 +94,9 @@ async function show(k: PanelKey) {
   if (k === 'memo') panel.value?.querySelector('textarea')?.focus()
 }
 const RULES = [['none', 'しない'], ['daily', '毎日'], ['weekly', '毎週'], ['monthly', '毎月']] as const
-const rules = computed(() => (kind.value === 'repeat' ? RULES.slice(1) : RULES))
+const rules = editOf ? RULES.slice(1) : RULES
 /** 名前の上の1行。名前の言葉から入れた中身か候補、無ければひとこと（場所はいつも取っておく） */
-const tip = computed(() => (locked ? '一度済ませたので、日付と繰り返しは変えられません' : kind.value !== 'repeat' && !day.value ? 'ホームの「いつか」に入ります' : kind.value === 'group' && !editing ? '対象者は、登録したあとは変えられません' : editing ? '' : info.value.hint))
-function toggleId(id: string) { ids.value = ids.value.includes(id) ? ids.value.filter(x => x !== id) : [...ids.value, id] }
+const tip = computed(() => (locked ? '一度済ませたので、日付と繰り返しは変えられません' : kind.value !== 'repeat' && !day.value ? 'ホームの「いつか」に入ります' : editing ? '' : info.value.hint))
 
 const was = editTaskOf || editOf ? { who: who.value, name: whoName.value } : undefined   // 直す前の担当
 
@@ -99,7 +104,7 @@ const was = editTaskOf || editOf ? { who: who.value, name: whoName.value } : und
 const nameEl = ref<HTMLInputElement | null>(null), choosing = ref(false)
 function rekind(k: string) {
   const was = formKey(f) === clean
-  setKind(f, asKind(k) ?? 'task', today, k === 'someday')
+  if (info.value.k !== k) { setKind(f, asKind(k) ?? 'task', today); open.value = 'day'; slot.value = '' }
   if (was) clean = formKey(f)
   choosing.value = false
   nameEl.value?.focus()
@@ -156,22 +161,19 @@ watch(() => [formKey(f), draftable.value], () => {
           <button v-for="x in slots" :key="x.k" type="button" :data-slot="x.k" :disabled="x.off" :aria-pressed="part?.k === x.k" @click="slot = x.k"><span>{{ x.label }}</span><b>{{ x.off ? '' : x.value }}</b></button>
         </div>
         <DayPane v-if="part?.k === 'day'" key="day" v-model="day" :today="today" :label="part.label" :quick="near" :none="kind === 'task' && !editOf && !planId ? '未定' : undefined" :min="kind === 'event' ? '' : today" />
-        <DayPane v-else-if="part?.k === 'end'" key="end" v-model="deadline" :today="today" :label="part.label" :quick="kind === 'progress' ? [{ label: '1週間後', day: nextWeek }] : []" :none="kind === 'progress' ? '未定' : 'なし'" :min="endMin" />
+        <DayPane v-else-if="part?.k === 'end'" key="end" v-model="deadline" :today="today" :label="part.label" :quick="kind !== 'repeat' && nextWeek >= endMin ? [{ label: '1週間後', day: nextWeek }] : []" :none="kind === 'progress' ? '未定' : 'なし'" :min="endMin" />
         <template v-else-if="part?.k === 'rule'">
-          <div :class="['wf-sg', { n4: rules.length === 4 }]" role="group" aria-label="繰り返し"><button v-for="x in rules" :key="x[0]" type="button" :aria-pressed="repeat === x[0]" @click="setRepeat(x[0])">{{ x[1] }}</button></div>
+          <div :class="['wf-sg', { n4: rules.length === 4 }]" role="group" aria-label="繰り返し"><button v-for="x in rules" :key="x[0]" type="button" :aria-pressed="repeat === x[0]" @click="editing || !free ? setRepeat(x[0]) : pickRule(x[0])">{{ x[1] }}</button></div>
           <div v-if="repeat === 'weekly'" class="wf-sg n7" role="group" aria-label="曜日"><button v-for="(w, i) in WEEK" :key="w" type="button" :aria-pressed="weekdays.includes(i)" @click="toggleWeekday(i)">{{ w }}</button></div>
           <MonthPicker v-if="repeat === 'monthly'" v-model="monthDays" :start="day || today" />
         </template>
         <RoutineScope v-else-if="part?.k === 'scope' && editOf" :id="editOf.id" v-model="onlyDate" v-model:from="fromDate" :start="editOf.startDate" :end="editOf.endDate || ''" />
       </template>
       <QuickTime v-else-if="shown === 'time'" :form="f" :meaning="kind !== 'event' && meaning" :single="oneDay" />
-      <template v-else-if="shown === 'who'">
-        <div v-if="kind === 'group'" class="wf-sg n2" role="group" aria-label="対象者">
-          <button v-if="staffNames.length > 2" type="button" :aria-pressed="ids.length === staffNames.length" @click="ids = ids.length === staffNames.length ? [] : staffNames.map(p => p.id)">全員</button>
-          <button v-for="p in staffNames" :key="p.id" type="button" :aria-pressed="ids.includes(p.id)" @click="toggleId(p.id)">{{ p.name }}</button>
-        </div>
-        <WhoPick v-else v-model="who" :none="kind === 'progress' || (kind === 'task' && !oneDay)" :was="was" />
-      </template>
+      <WhoPick
+        v-else-if="shown === 'who'" :who="who" :none="repeat === 'none' && !oneDay" :was="was" :many="many" :ids="ids" :hide="free && kind !== 'progress' && !!targets.personal" :own="kind === 'own'"
+        @who="v => (free && kind !== 'progress' ? pickWho(v) : (who = v))" @people="pickPeople" @own="pickOwn"
+      />
       <WorkItemsPick v-else-if="shown === 'list'" ref="list" :form="f" />
       <label v-else-if="shown === 'memo'">メモ<textarea v-model="note" rows="6" :maxlength="TASK_NOTE_MAX"></textarea></label>
       <template v-else>
@@ -185,7 +187,7 @@ watch(() => [formKey(f), draftable.value], () => {
     <template #msg><p v-if="why" class="wf-why">{{ why }}</p></template>
     <template #dock><WorkTiles :tiles="dock" label="設定" /></template>
   </FormPage>
-  <WorkKinds v-if="choosing" title="種類を変える" :choices="entriesFor(targets, staffNames.length)" back="戻る" @close="choosing = false" @pick="rekind" />
+  <WorkKinds v-if="choosing" title="種類を変える" :choices="ENTRIES" back="戻る" @close="choosing = false" @pick="rekind" />
 </template>
 
 <style scoped>

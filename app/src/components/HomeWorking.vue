@@ -3,10 +3,11 @@
 import HomeTaskCard from './HomeTaskCard.vue'
 import { startedId } from '../composables/startedWork.js'
 import type { HomeRow } from '../services/homeStatus.js'
+import type { HomeBar } from '../services/homeBars.js'
 import type { WorkingRow } from '../services/homeWorking.js'
 import type { Task } from '../composables/useTasks.js'
 
-interface Card { r: HomeRow, quick: boolean, done: boolean, fresh: boolean, who: string, sub: string, task: Task | undefined }
+interface Card { r: HomeRow, quick: boolean, done: boolean, fresh: boolean, who: string, sub: string, task: Task | undefined, bars: HomeBar[] }
 defineProps<{ rows: readonly WorkingRow[], card: (r: HomeRow) => Card }>()
 const emit = defineEmits<{ check: [r: HomeRow], open: [r: HomeRow], menu: [id: string] }>()
 </script>

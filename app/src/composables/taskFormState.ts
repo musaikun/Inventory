@@ -4,7 +4,7 @@ import { newItemId } from './useChecklists.js'
 import { localDateKey } from '../utils/localDate.js'
 import type { Frequency } from '../../../shared/monthRules.js'
 
-/** 何を登録・編集しているか。先に選び、要る欄だけを出す（User 2027-01-01） */
+/** 何として保存するか。登録で選ぶのはタスクと予定だけで、繰り返し・複数人・自分のみは、日付と担当の欄で決まる（useTaskTurn・User 2027-01-02） */
 export type Kind = 'task' | 'repeat' | 'progress' | 'event' | 'group' | 'own'
 const KINDS: readonly Kind[] = ['task', 'repeat', 'progress', 'event', 'group', 'own']
 export const asKind = (v: unknown): Kind | undefined => KINDS.find(k => k === v)
@@ -34,7 +34,7 @@ export interface FormDraft {
   timeMode?: string; notifyDone?: boolean; carryOver?: boolean
 }
 export interface FormProps {
-  date: string; kind?: Kind; someday?: boolean
+  date: string; kind?: Kind
   template: TemplateLike | null; draft: FormDraft | null
   editOf: ChecklistLike | null; editEvent: TaskLike | null; editTaskOf: TaskLike | null; editOwn: OwnLike | null
 }
@@ -54,7 +54,7 @@ const weekdayOf = (day: string) => new Date(`${day}T00:00:00`).getDay()
 
 function _newForm(props: FormProps, today: string): TaskForm {
   const kind = ref<Kind>(props.kind ?? 'task'), day = ref(''), items = ref<FormItem[]>([]), deadline = ref('')
-  day.value = props.someday ? '' : props.date && (props.date >= today || kind.value === 'event') ? props.date : today
+  day.value = props.date && (props.date >= today || kind.value === 'event') ? props.date : today
   return {
     kind, name: ref(''), note: ref(''), day, time: ref(''), endTime: ref(''), times: ref<string[]>([]), deadline,
     repeat: ref(kind.value === 'repeat' ? 'daily' : 'none'), weekdays: ref<number[]>([]), monthDays: ref<string[]>([]),
@@ -65,10 +65,9 @@ function _newForm(props: FormProps, today: string): TaskForm {
 }
 
 /** 種類を変える。業務名・メモ・サブタスクはそのまま持つ（その種類に無い欄は出さず、登録もしない） */
-export function setKind(f: TaskForm, kind: Kind, today: string, someday = false): void {
+export function setKind(f: TaskForm, kind: Kind, today: string): void {
   f.kind.value = kind
-  if (someday) f.deadline.value = ''
-  f.day.value = someday ? '' : f.day.value && (f.day.value >= today || kind === 'event') ? f.day.value : today
+  f.day.value = f.day.value && (f.day.value >= today || kind === 'event') ? f.day.value : today
   if (kind === 'repeat' && f.repeat.value === 'none') f.repeat.value = 'daily'
   if (kind !== 'repeat') f.repeat.value = 'none'
   if (kind === 'repeat') { if (f.who.value === 'none') f.who.value = 'anyone'; if (f.time.value && !f.times.value.length) f.times.value = [f.time.value] }

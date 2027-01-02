@@ -14,11 +14,15 @@ import { acceptDialogs, registerStore, startFirstStocktake, addItemWithQty, comp
 const OUT = join(process.cwd(), '.shots')   // npm run shots は e2e/ で回る
 
 // [ファイル名, 層の名前の並び（空 = ホーム）, 開いた後に押すもの]
-// ＋ から種類を選んで登録の画面を開く。name は業務名
+// ＋ から登録の画面を開く。kind は作るもの（繰り返し・自分のみ・複数人は、日付と担当の欄で決める）。name は業務名
 async function openRegistration(p,name='',kind='task'){
   await p.getByRole('button',{name:'業務を追加',exact:true}).click()
-  await p.locator(`.wk-g [data-k=${kind}]`).click()
+  await p.locator(`.wk-g [data-k=${kind==='event'?'event':'task'}]`).click()
   if(name) await p.locator('.wf .wf-t').fill(name)
+  if(kind==='repeat'){ await slot(p,'rule'); await p.locator('.wf [data-panel]').getByRole('button',{name:'毎日',exact:true}).click() }
+  if(kind==='own'||kind==='group') await tile(p,'who')
+  if(kind==='own'){ await p.locator('.wf [aria-label=担当]').getByRole('button',{name:'自分',exact:true}).click(); await p.getByLabel('ほかの人に見せない').check() }
+  if(kind==='group') await p.locator('.wf [aria-label=担当]').getByRole('button',{name:'人を選ぶ',exact:true}).click()
 }
 // 下の帯の設定を開く・「日付」の中で決めるものを選ぶ・登録する
 const tile=(p,k)=>p.locator(`.wf .wd-g [data-k=${k}]`).click()
@@ -127,6 +131,8 @@ const SCREENS = [
     await expect(p.locator('.registration-month .jm')).toBeVisible()
   }],
   ['01-home-personal', [], async p => {
+    await withStaff(p)
+    await p.reload()
     await openRegistration(p,'明日の準備を確認','own')
     await tile(p,'day')
     await slot(p,'rule')
@@ -140,6 +146,8 @@ const SCREENS = [
     await expect(p.locator('.month-picker')).toContainText('次回から')
   }],
   ['01-home-private-list', [], async p => {
+    await withStaff(p)
+    await p.reload()
     await openRegistration(p,'明日の準備を確認','own')
     await tile(p,'day')
     await slot(p,'rule')
@@ -230,7 +238,7 @@ const SCREENS = [
   ['01-home-add-progress', [], async p => {
     await withStaff(p)
     await p.reload()
-    await openRegistration(p,'製氷機の修理','progress')
+    await openRegistration(p,'製氷機の修理')
     await tile(p,'who')
     await p.getByRole('button',{name:'人を選ぶ',exact:true}).click()
   }],
@@ -267,7 +275,10 @@ const SCREENS = [
     await expect(p.locator('.jm-span.task').first()).toBeVisible()
   }],
   ['01-home-own-period', [], async p => {
+    await withStaff(p)
+    await p.reload()
     await openRegistration(p,'資格の勉強','own')
+    await tile(p,'day')
     await pickLater(p,5)
     await save(p)
     await p.getByText('資格の勉強').first().click()
@@ -382,8 +393,8 @@ const SCREENS = [
       await openRegistration(p,'手洗いの確認','group')
     }).toPass()
     await tile(p,'who')
-    await p.locator('.wf [aria-label=対象者] button').first().click()
-    await p.locator('.wf [aria-label=対象者] button').nth(1).click()
+    await p.locator('.wf [aria-label=担当する人] button').first().click()
+    await p.locator('.wf [aria-label=担当する人] button').nth(1).click()
     await tile(p,'day')
     await slot(p,'rule')
     await p.locator('.wf [data-panel]').getByRole('button',{name:'毎日',exact:true}).click()

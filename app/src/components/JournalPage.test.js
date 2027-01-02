@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 // 確認・お知らせはアプリの中のシート。答えは従来どおり confirm / alert の stub で決める（test-stubs/askConfirmBridge.js）
 vi.mock('../composables/askConfirm.js', async (orig) => (await import('../test-stubs/askConfirmBridge.js')).bridge(await orig()))
 import { createApp, h, nextTick } from 'vue'
-import { type, sheet, title, nameIn, go, group, chosen, tile, panel, pickDay, slot } from '../test-stubs/workForm.js'
+import { show, type, sheet, title, nameIn, go, group, chosen, tile, panel, pickDay, slot } from '../test-stubs/workForm.js'
 
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), saveTaskToD1: vi.fn(async () => true), loadTasksFromD1: vi.fn(async () => []), saveMovementToD1: vi.fn(async () => true),
@@ -216,7 +216,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(ad.textContent).toContain('いつか')
   })
 
-  it('進行中: いつまでを決めて登録できる。済むまで毎日終日に出て、期限切れにもならない（押すと経過のある詳細）', async () => {
+  it('何日も続く業務: 終わる日を決めて登録できる。済むまで毎日終日に出て、期限切れにもならない（押すと経過のある詳細）', async () => {
     const { localDateKey } = await import('../utils/localDate.js')
     const T = await import('../composables/useTasks.js')
     T.addTask(localDateKey(new Date(Date.now() - 2 * 86400_000)), '看板の張り替え', null, null, { progress: 'doing' })
@@ -230,12 +230,12 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(document.body.querySelector('.wp [data-k=memo]'))
     expect(document.body.querySelector('.wp textarea[aria-label="経過"]')).not.toBeNull()
     await click(document.body.querySelector('.wp .wd-back'))
-    await addForm('製氷機の修理', 'progress')
+    await addForm('製氷機の修理')
     const due = localDateKey(new Date(Date.now() + 3 * 86400_000))
-    await pickDay('いつまで', due)
+    await pickDay('終わる日', due)
     await click(go())
     const { saveTaskToD1 } = await import('../composables/useStore.js')
-    expect(saveTaskToD1).toHaveBeenLastCalledWith(expect.objectContaining({ text: '製氷機の修理', progress: 'doing', date: localDateKey(), deadline: due }))
+    expect(saveTaskToD1).toHaveBeenLastCalledWith(expect.objectContaining({ text: '製氷機の修理', date: localDateKey(), deadline: due }))
     expect(host.querySelector('.dt').textContent).toContain('製氷機の修理')
   })
 
@@ -331,7 +331,8 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { saveChecklistToD1 } = await import('../composables/useStore.js')
     const { localDateKey } = await import('../utils/localDate.js')
     await openDay(localDateKey())
-    await addForm('ゴミ出し', 'repeat')
+    await addForm('ゴミ出し')
+    await show('繰り返し')
     await click(btn('毎月', group('繰り返し')))
     await click(btn('毎日', group('繰り返し')))
     await click(go())

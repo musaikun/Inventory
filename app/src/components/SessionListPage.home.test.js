@@ -586,6 +586,15 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(btn(host, '元に戻す'))
     expect(T.taskById(p.id).doneAt, '元に戻すで進行中へ').toBeFalsy()
   })
+  it('終わる日のある業務は始める日から「進行中」。人のいる店では、引き受けるまで「引き受けられる」だけに出す（User 2027-01-02）', async () => {
+    const T = await import('../composables/useTasks.js'), { staffNames } = await import('../composables/useAuth.js')
+    const { localDateKey } = await import('../utils/localDate.js')
+    const k = n => localDateKey(new Date(Date.now() + n * 86400_000)), t = T.addTask(k(-1), '床の張り替え', null, null, { deadline: k(2) })
+    const at = () => [...host.querySelectorAll(`.ht-card[data-key="${t.id}"]`)].map(x => !!x.closest('.hw')), num = () => host.querySelector('.dk-bar [data-k=today] b').textContent
+    staffNames.value = [{ id: 'a', name: '田中' }, { id: 'b', name: '佐藤' }]
+    try { await mountPage(); expect(at()).toEqual([false]) } finally { staffNames.value = []; app.unmount(); app = null; host.remove() }
+    await mountPage(); expect([at(), num(), host.querySelector('.hw .hb').textContent]).toEqual([[true], '0', '期限あと2日'])
+  })
   it('始めた業務は、先の日の分も今日の「進行中」へ移り、これからには残らない（User 2027-01-01）', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
@@ -604,7 +613,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     const a = T.addTask(localDateKey(), '閉店作業', null, null, { steps: [{ text: '施錠' }] })
     await mountPage()
     const card = host.querySelector(`.ht-card[data-key="${a.id}"]`)
-    expect(card.textContent).toContain('サブタスク 0/1')
+    expect(card.querySelector('.hb').textContent).toBe('サブタスク0/1')
     await click(card.querySelector('.ht-ck'))
     expect([C.confirmState.value?.title, T.taskById(a.id).doneAt]).toEqual(['サブタスクが終わっていません', null])
     C.answerConfirm(true); await tick(6)

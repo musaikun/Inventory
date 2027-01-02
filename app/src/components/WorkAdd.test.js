@@ -2,7 +2,7 @@
 import { it, expect, beforeEach, afterEach, vi } from 'vitest'
 vi.mock('../composables/askConfirm.js', async (orig) => (await import('../test-stubs/askConfirmBridge.js')).bridge(await orig()))
 import { createApp, h } from 'vue'
-import { tick, click, type, sheet, title, nameIn, go, chosen } from '../test-stubs/workForm.js'
+import { tick, click, type, sheet, title, nameIn, go, chosen, btn, group } from '../test-stubs/workForm.js'
 vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', ApiError: Error, apiFetch: vi.fn(async () => ({})), setAuthInvalidatedHandler: vi.fn() }))
 vi.mock('../composables/useStore.js', async (orig) => ({ ...(await orig()), saveTaskToD1: vi.fn(async () => true), loadTasksFromD1: vi.fn(async () => []),
   loadTemplatesFromD1: vi.fn(async () => null), saveTemplateToD1: vi.fn(async () => ({ ok: true })) }))
@@ -18,11 +18,10 @@ const pick = k => click(menu().querySelector(`[data-k="${k}"]`))
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.resetModules(); localStorage.setItem('_device_name', '高木') })
 afterEach(() => { app?.unmount(); host?.remove(); app = null; document.body.innerHTML = '' })
 
-it('種類を選ぶと、その登録だけが開く。いつかは日付が未定のタスク。入った場所を知らせる', async () => {
+it('種類は「何を」の3つだけ。日付を未定にすると「いつか」。入った場所を知らせる', async () => {
   await mount(); vm.choose({ personal: vi.fn(), notice: vi.fn() }); await tick()
-  expect([...menu().querySelectorAll('.wk-g b')].map(x => x.textContent)).toEqual(['タスク', '繰り返し', '進行中', '予定', 'いつか', '自分のみ', 'お知らせ'])
-  expect(menu().querySelector('[data-k=own]').textContent).toContain('ほかの人には見えない')
-  await pick('someday')
+  expect([...menu().querySelectorAll('.wk-g b')].map(x => x.textContent)).toEqual(['タスク', '予定', 'お知らせ'])
+  await pick('task'); await click(btn('未定', group('日付')))
   expect([menu(), title(), chosen('日付')]).toEqual([null, 'タスクを追加', ['未定']])
   await type(nameIn(), '棚の整理'); await click(go())
   expect([sheet(), document.body.querySelector('.toast').textContent]).toEqual([null, '「棚の整理」を「いつか」に登録しました'])

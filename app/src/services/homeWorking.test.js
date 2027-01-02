@@ -12,14 +12,16 @@ it('始めた業務と何日も続く業務を1つに。新しく始めた順で
     { id: 'c', text: 'まだ', date: today, waitNote: '前の担当の分' },
     { id: 'f', text: '発注', date: today, startedAt: at(1), waitNote: '店長の返事' },
     { id: 'd', text: '大掃除', date: '2026-12-29', deadline: '2027-01-05', progress: 'doing', steps: [{ done: true }, { done: false }], lastNote: { body: '窓まで' } },
+    { id: 'g', text: '倉庫の整理', date: '2026-12-30', dueTime: '09:00', deadline: '2027-01-03' },
     { id: 'e', text: '看板', date: today, deadline: '2026-12-31', progress: 'waiting', waitNote: '見積もり' },
   ]
-  const s = homeStatus({ today, now: '12:00', tasks: [...list.filter(t => t.date === today && !t.progress), ...startedAhead(list, today)], progress: list.filter(t => t.progress) }, 99)
+  const s = homeStatus({ today, now: '12:00', carry: list.filter(t => t.id === 'g'), tasks: [...list.filter(t => t.date === today && !t.progress), ...startedAhead(list, today)], progress: list.filter(t => t.progress) }, 99)
   const rows = workingRows(s.rows, { today, now, taskOf: id => list.find(t => t.id === id), who: () => '田中' })
   expect(rows.map(x => [x.r.title, x.lead, x.time, x.tone, x.sub])).toEqual([
     ['点検', '田中・5分前から', '予定 1/4（月）', '', ''],
     ['立ち会い', '田中・30分前から', '14:00', '', ''],
-    ['大掃除', '田中・3日前から', '1/5まで', '', 'サブタスク 1/2 ・ 窓まで'],
+    ['倉庫の整理', '田中', '', '', ''],
+    ['大掃除', '田中', '', '', '窓まで'],
     ['発注', '待ち 店長の返事', '', '', ''],
     ['看板', '待ち 見積もり', '1日遅れ', 'late', ''],
   ])

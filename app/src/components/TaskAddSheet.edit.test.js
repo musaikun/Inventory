@@ -140,8 +140,8 @@ describe('業務名の言葉から日付・時刻を入れる', () => {
     expect(texts()).toEqual([`${md(1)}にする`])
   })
   it('「毎週…」は繰り返しに変わり、消せば戻る。登録する名前に言葉は残らない', async () => {
-    await mount(); await type(nameIn(), '毎週月・木曜 ゴミ出し'); expect([title(), chosen('曜日')]).toEqual(['繰り返しを追加', ['月', '木']])
-    await type(nameIn(), 'ゴミ出し'); expect(title()).toBe('タスクを追加')
+    await mount(); await type(nameIn(), '毎週月・木曜 ゴミ出し'); expect([title(), chosen('曜日')]).toEqual(['タスクを追加', ['月', '木']])
+    await type(nameIn(), 'ゴミ出し'); expect(value('日付')).toBe('今日')
     await type(nameIn(), '明日 ゴミ出し'); await click(go()); await tick()
     const { aliveTasks } = await T(); expect(aliveTasks.value.map(t => [t.text, t.date])).toEqual([['ゴミ出し', key(1)]])
   })

@@ -55,7 +55,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 |---|---|---|---|---|
 | やることを足す（日付を決めない＝いつか・今日・先の日） | `useTasks.addTask` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/tasks` 新規・`date`（'' はいつか）・`text`・`dueTime`・`endTime`・`note`・`visibility` | `add_task`（`text`・`date`・`dueTime`・`endTime`・`note`・`adminsOnly`） | tasks.add |
 | 期間のあるやること（日付と終わる日。進行中ではない） | `addTask`（`deadline`） | 同上・`deadline`（`progress` は無い） | まだ無い（`add_task` の `deadline` は進行中になる） | 下の「2」で決める |
-| 締め切りのあるやること（進行中） | `addTask`（`progress: 'doing'`・`deadline`） | 同上・`progress`・`deadline`（未定は null）・`date` は始める日 | `add_task`（`deadline`: 日付か `undecided`） | tasks.add |
+| 締め切りのあるやること（進行中。画面の新しい登録では作らない。前からのお気に入りだけ） | `addTask`（`progress: 'doing'`・`deadline`） | 同上・`progress`・`deadline`（未定は null）・`date` は始める日 | `add_task`（`deadline`: 日付か `undecided`） | tasks.add |
 | サブタスク付きで足す（どの日付でも。20個まで） | `addTask`（`steps`） | `steps`（`[{ id, text, done }]`） | `add_task`（`checklist`） | tasks.add |
 | イベントを足す（過ぎた日も・数日にわたる） | `addTask`（`category: 'event'`） | `category: 'event'`・`deadline` に終わりの日 | `add_event`（`text`・`date`・`endDate`・`startTime`・`endTime`・`note`） | tasks.add |
 | 担当を選ぶ（人・誰でも・全員・未定） | `setTaskAssign` ← TaskAddSheet（`useTaskSubmit.ts`）・TaskRow・JournalPage | `assign`・`assigneeId`・`assigneeName` | `add_task`・`add_event`・`update_task`（`assignee`・`assign`）／名前の一覧は `list_staff` | tasks.add（直すは tasks.edit） |
@@ -67,7 +67,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 | 業務名の「金曜」「毎週月曜」から日付・繰り返しの候補を、「15時まで」から時刻の候補を出す | `findDateWord`・`findTimeWord` ← useNameHints（押すまで変えない） | 画面だけ | なし（AI は日付を自分で決めて渡す） | — |
 | 登録と同時に添付する | `uploadTaskFiles` ← TaskFilePick | `POST /store/:code/tasks/:id/files` | なし（登録後の添付と同じ） | — |
 | メモ（備考）を書く・直す | `setTaskNote` ← TaskMemo・TaskRow | `note` | `update_task`（`note`。null で外す） | tasks.edit |
-| いつかの業務を進行中にする | なし（画面では、先に日付を決めてタスクにする。進行中は登録のときに選ぶ） | `progress: 'doing'`・`waitNote: null`・`date` は今日 | `update_task`（`progress: 'doing'`） | tasks.edit |
+| いつかの業務を進行中にする | なし（画面では、先に日付を決めてタスクにする。終わる日を入れるとホームの「進行中」に出る） | `progress: 'doing'`・`waitNote: null`・`date` は今日 | `update_task`（`progress: 'doing'`） | tasks.edit |
 | 進み具合（進行中・待ち）・待っているもの・次に見る日・締め切り | `updateProgress` ← TaskDetailPage・TaskSteps | `progress`・`waitNote`（60字）・`date`・`deadline` | `update_task`（`progress`・`waitNote`・`date`・`deadline`） | tasks.edit |
 | 子タスクを足す・名前を直す | `updateProgress`（`steps`）← TaskSteps | `steps` | `update_task`（`addSteps`・`renameSteps`。済みの印と ID は残す） | tasks.edit |
 | 経過を書き足す | `addNote` ← ProgressLog・TaskMemo | `POST /store/:code/tasks/:id/notes` | `add_task_log`（`id`・`body`） | tasks.edit |

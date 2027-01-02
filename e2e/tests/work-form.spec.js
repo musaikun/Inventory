@@ -31,8 +31,12 @@ test('登録のページ: 中身を替えても、種類を変えても、ボタ
 
   // 種類を変えても同じ場所
   await press('種類を変える').tap()
-  await page.locator('.wk-g [data-k=repeat]').tap()
-  await same('繰り返しに変える')
+  await page.locator('.wk-g [data-k=event]').tap()
+  await same('予定に変える')
+  await press('種類を変える').tap()
+  await page.locator('.wk-g [data-k=task]').tap()
+  await wf.locator('[data-slot=rule]').tap()
+  await same('繰り返しを開く')
   for (const r of ['毎週', '毎月', '毎日']) { await press(r).tap(); await same(r); await whole() }
   await press('毎週').tap()
   await wf.locator('[aria-label=曜日] [aria-pressed=true]').tap()
@@ -41,7 +45,7 @@ test('登録のページ: 中身を替えても、種類を変えても、ボタ
   await press('キャンセル').tap()
   await page.getByRole('button', { name: /捨てて閉じる/ }).tap()
   await expect(wf).toHaveCount(0)
-  for (const k of ['progress', 'event', 'someday']) { await open(k); await same(k); await whole(); await press('キャンセル').tap() }
+  for (const k of ['task', 'event']) { await open(k); await same(k); await whole(); await press('キャンセル').tap() }
 })
 
 test('サブタスクのあるタスクも、メモと設定が使え、残りがあれば確かめてから済みにする', async ({ page }) => {

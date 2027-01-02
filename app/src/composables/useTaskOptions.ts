@@ -14,6 +14,8 @@ export interface Slot { k: SlotKey, label: string, value: string, off?: boolean 
 interface Deps { f: TaskForm, today: string, editing: boolean, locked: boolean
   /** 開いたとき、その日の1回きりのチェック表だった（期間は持てない） */
   oneDay: boolean
+  /** 登録の画面で、繰り返しと担当から種類が決まる（自分のみの一覧・予定に関係する業務・編集では決まったまま） */
+  free: boolean
   /** 繰り返しの終わる日を変えられる（登録・作った人・管理者） */
   endable: boolean
   /** サブタスクをこの画面で直せるか（登録したタスクは詳細で直す） */
@@ -23,23 +25,23 @@ interface Deps { f: TaskForm, today: string, editing: boolean, locked: boolean
   groupRepeat: () => boolean, repeatLabel: () => string, dayLabel: (day: string) => string, whoName: () => string }
 
 /** 「日付」の中で選ぶもの。選んだ中身では増減させない（使えないときは押せない枠で残す） */
-function useSlots({ f, today, editing, locked, oneDay, endable, scope, groupRepeat, repeatLabel, dayLabel }: Deps) {
+function useSlots({ f, today, editing, locked, oneDay, free, endable, scope, groupRepeat, repeatLabel, dayLabel }: Deps) {
   const k = f.kind
   const _day = (label: string): Slot => ({ k: 'day', label, value: f.day.value ? dayLabel(f.day.value) : '未定' })
   const _end = (off = false, label = '終わる日', none = 'なし'): Slot => ({ k: 'end', label, value: f.deadline.value ? dayLabel(f.deadline.value) : none, off })
-  const _rule = (): Slot => ({ k: 'rule', label: '繰り返し', value: repeatLabel() })
+  const _rule = (off = false): Slot => ({ k: 'rule', label: '繰り返し', value: repeatLabel(), off })
   const _range = () => (f.onlyDate.value ? `${dayLabel(f.onlyDate.value)}だけ` : f.fromDate.value ? `${dayLabel(f.fromDate.value)}から` : 'これから全部')
   function _repeatSlots(): Slot[] {
-    return [_rule(), ...(!editing || f.day.value > today ? [_day('始める日')] : []), ...(routineEnd.value && endable ? [_end(!!f.onlyDate.value || !!f.fromDate.value)] : []),
+    return [...(!editing || f.day.value > today ? [_day('始める日')] : []), ...(!editing || (routineEnd.value && endable) ? [_end(!routineEnd.value || !!f.onlyDate.value || !!f.fromDate.value)] : []), _rule(),
       ...(scope ? [{ k: 'scope', label: '変える範囲', value: _range() } as const] : [])]
   }
   const slots = computed((): Slot[] => {
     if (k.value === 'repeat') return _repeatSlots()
     if (k.value === 'progress') return [_end(false, 'いつまで', '未定'), _day('始める日')]
     if (k.value === 'event') return [_day('日付'), _end()]
-    if (k.value === 'task') return [_day('日付'), ...(oneDay ? [] : [_end(!f.day.value)])]
+    if (k.value === 'task') return [_day('日付'), ...(oneDay ? [] : [_end(!f.day.value)]), ...(free ? [_rule()] : [])]
     const rule = !locked && (k.value === 'own' || groupRepeat())
-    return [...(locked ? [] : [_day(k.value === 'group' && !workPeriods.value ? 'いつまで' : f.repeat.value === 'none' ? '日付' : '始める日')]), ...(rule ? [_rule()] : []), ...(workPeriods.value ? [_end()] : [])]
+    return [...(locked ? [] : [_day(k.value === 'group' && !workPeriods.value ? 'いつまで' : f.repeat.value === 'none' ? '日付' : '始める日')]), ...(workPeriods.value || free ? [_end(!workPeriods.value)] : []), ...(rule || free ? [_rule(!rule)] : [])]
   })
   function dayText(): string {
     if (f.repeat.value !== 'none') return repeatLabel()
@@ -50,7 +52,7 @@ function useSlots({ f, today, editing, locked, oneDay, endable, scope, groupRepe
 }
 
 export function useTaskOptions(d: Deps) {
-  const { f, editing, oneDay, steps, whoName } = d, k = f.kind
+  const { f, editing, oneDay, free, steps, whoName } = d, k = f.kind
   const team = computed(() => staffNames.value.some(p => !p.owner))
   /** 業務1件として保存する（完了の通知・「から」・見せる人・メモを持てる） */
   const single = computed(() => (k.value === 'task' && !oneDay) || k.value === 'progress')
@@ -67,24 +69,23 @@ export function useTaskOptions(d: Deps) {
     more.value.admins && f.adminsOnly.value && '管理者だけ', more.value.carry && f.carryOver.value && '持ち越す',
   ].filter(Boolean).join('・')
   const timeText = () => (k.value === 'repeat' ? f.times.value.join('・') : timeWords(f.time.value, f.endTime.value, meaning.value ? f.timeMode.value : null) ?? '')
-  const hasWho = computed(() => team.value && ['task', 'repeat', 'progress'].includes(k.value))
+  const hasWho = computed(() => team.value && ['task', 'repeat', 'progress', ...(free ? ['own', 'group'] : [])].includes(k.value))
 
   const { slots, dayText } = useSlots(d)
 
   // ── 下の帯の6つ ──
-  const whoText = () => ({ anyone: '誰でも', none: '未定', all: '全員', '': '' }[f.who.value] ?? whoName())
+  const whoText = () => (k.value === 'own' ? '自分のみ' : k.value === 'group' ? `${f.ids.value.length}人` : { anyone: '誰でも', none: '未定', all: '全員', '': '' }[f.who.value] ?? whoName())
   const usable = (p: PanelKey): boolean => {
     const task = k.value === 'task'
     if (p === 'day') return slots.value.length > 0
     if (p === 'time') return (task && !!f.day.value) || k.value === 'repeat' || k.value === 'event'
-    if (p === 'who') return hasWho.value || k.value === 'group'
+    if (p === 'who') return hasWho.value
     if (p === 'list') return k.value === 'repeat' || (steps && (task || k.value === 'progress'))
     return p === 'memo' ? single.value || k.value === 'event' : Object.values(more.value).some(Boolean)
   }
-  const DAY: Partial<Record<typeof k.value, string>> = { repeat: '繰り返し', progress: 'いつまで' }
   const TILES: readonly [PanelKey, () => string, string, () => string][] = [
-    ['day', () => DAY[k.value] ?? '日付', 'calendar', dayText], ['time', () => '時刻', 'timer', timeText],
-    ['who', () => (k.value === 'group' ? '対象者' : '担当'), 'users', () => (k.value === 'group' ? `${f.ids.value.length}人` : whoText())],
+    ['day', () => (k.value === 'progress' ? 'いつまで' : '日付'), 'calendar', dayText], ['time', () => '時刻', 'timer', timeText],
+    ['who', () => '担当', 'users', whoText],
     ['list', () => 'サブタスク', 'list-checks', () => (f.items.value.length ? `${f.items.value.length}個` : '')],
     ['memo', () => 'メモ', 'note', () => (f.note.value.trim() ? 'あり' : '')], ['more', () => 'その他', 'sliders', moreWords],
   ]
@@ -95,8 +96,8 @@ export function useTaskOptions(d: Deps) {
 
   const badEnd = computed(() => ((k.value === 'task' && !oneDay) || k.value === 'event') && !!f.time.value && !!f.endTime.value && f.endTime.value <= f.time.value)
   function _whoWhy(): string {
-    if (k.value === 'group') return f.ids.value.length < 2 ? '2人以上選んでください' : f.ids.value.length > 100 ? '選べるのは100人までです' : ''
-    if (!hasWho.value) return ''
+    if (k.value === 'group') return f.ids.value.length > 100 ? '選べるのは100人までです' : ''
+    if (!hasWho.value || k.value === 'own') return ''
     return f.who.value ? '' : '担当する人を選んでください'
   }
   /** 登録できない理由（無ければ ''） */

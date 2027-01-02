@@ -1,11 +1,12 @@
 /**
  * ホームの今日の一番上に出す「進行中」（UX-001・User 2027-01-01）。
- * 「作業を開始」した業務（先の日の分も）と、何日も続く業務（進行中として登録したもの）を1つの欄にまとめる。
- * 1行は「だれが・いつから → 期限や予定日 → サブタスクなど」。待っているものは後ろ
+ * 「作業を開始」した業務（先の日の分も）と、何日も続く業務（終わる日のあるもの）を1つの欄にまとめる。
+ * 1行は「いつから → 期限や予定日 → 経過」と、サブタスク・期限のバー（homeBars）。待っているものは後ろ
  */
 import type { HomeRow } from './homeStatus.js'
 import type { Task } from '../composables/taskShape.js'
 import { isWaiting, waitWords } from './taskFlow.js'
+import { homeBars, isLong } from './homeBars.js'
 
 export interface WorkingRow { r: HomeRow, lead: string, time: string, tone: string, sub: string, wait: boolean }
 
@@ -34,11 +35,12 @@ function _when(r: HomeRow, t: Task, today: string): string {
 export function workingRows(rows: readonly HomeRow[], o: { today: string, now: number, taskOf: (id: string) => Task | undefined, who: (r: HomeRow) => string }): WorkingRow[] {
   const out = rows.flatMap((r): (WorkingRow & { at: string })[] => {
     const t = 'id' in r.ref ? o.taskOf(r.ref.id) : undefined
-    if (!t || !(t.progress || t.startedAt)) return []
+    if (!t || !(isLong(t) || t.startedAt)) return []
+    const bar = homeBars(t, o.today).some(b => b.k === 'due')   // 期限のバーがあれば、同じことを言葉で繰り返さない
     const at = t.startedAt || t.date || (t.createdAt ?? ''), wait = isWaiting(t)
     return [{
-      r, at, wait, time: _when(r, t, o.today), tone: r.tag?.k ?? '', sub: [r.left, r.note].filter(Boolean).join(' ・ '),
-      lead: wait ? waitWords(t) : [o.who(r), sinceWords(at, o.now)].filter(Boolean).join('・'),
+      r, at, wait, time: bar && r.tag?.k !== 'late' ? r.words ?? '' : _when(r, t, o.today), tone: bar && r.tag?.k !== 'late' ? '' : r.tag?.k ?? '', sub: r.note,
+      lead: wait ? waitWords(t) : [o.who(r), bar && !t.startedAt ? '' : sinceWords(at, o.now)].filter(Boolean).join('・'),
     }]
   })
   return out.sort((a, b) => Number(a.wait) - Number(b.wait) || b.at.localeCompare(a.at)).map(({ at, ...x }) => x)

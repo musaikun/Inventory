@@ -22,6 +22,7 @@ import HomeToday from './HomeToday.vue'
 import HomeWorking from './HomeWorking.vue'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 import HomeFirst from './HomeFirst.vue'
+import { homeBars, isLong } from '../services/homeBars.js'
 import { startedAhead, workingRows } from '../services/homeWorking.js'
 import { isWaiting, waitWords } from '../services/taskFlow.js'
 import { startedId } from '../composables/startedWork.js'
@@ -169,31 +170,34 @@ const mineIds = computed(()=>new Set(aliveTasks.value.filter(t=>isAssignedToMe(t
 function displayWho(r:HomeRow) {
   if (solo.value) return ''
   if ('id' in r.ref && mineIds.value.has(r.ref.id)) return 'あなた'
-  const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined
+  const t = taskOf(r)
   return t?.kind ? '' : r.who || (t?.assign === 'none' ? '担当未定' : '誰でも')
 }
+const split = computed(() => staffNames.value.length > 1)   // 人が分かるまでと、一人の店では分けない
+const _whoOf = (t: Task) => whoOf(t, { mine: isAssignedToMe(t), done: isDone(t), doneByMe: isMeId(t.doneById) })
+const _others = (t: Task) => split.value && _whoOf(t) === 'others'
+const taskOf = (r: HomeRow) => ('id' in r.ref ? tasksById.value.get(r.ref.id) : undefined)
+// 何日も続く業務（進行中の欄）。まだ引き受けていないものは「引き受けられる」などに残す
+const _long = (r: HomeRow) => { const t = taskOf(r); return r.kind === '進行中' || (!!t && !r.past && isLong(t) && (!split.value || ['me', 'others'].includes(_whoOf(t)))) }
 const status = computed(() => {
   const a = all.value
   // アプリが登録したやること（導線に入っていない品目・開きっぱなしなど）は、今日のやることに混ぜず「アプリから」の欄へ（User 2026-12-07）
   const app = a.rows.filter(_isAutoRow)
   const rest = a.rows.filter(x => !_isAutoRow(x))
-  const rows = rest.filter(x => x.kind !== '進行中' && !x.past)
-  return { ...a, rows, app, long: rest.filter(x => x.kind === '進行中'), past: rest.filter(x => x.past) }
+  const rows = rest.filter(x => !_long(x) && !x.past)
+  return { ...a, rows, app, long: rest.filter(_long), past: rest.filter(x => x.past) }
 })
 // 今日のタスク（分け方と並べ方は HomeToday・services/homeToday）。済んだものも数に入れる
-const split = computed(() => staffNames.value.length > 1)   // 人が分かるまでと、一人の店では分けない
-const _whoOf = (t: Task) => whoOf(t, { mine: isAssignedToMe(t), done: isDone(t), doneByMe: isMeId(t.doneById) })
-const _others = (t: Task) => split.value && _whoOf(t) === 'others'
 const _listWho = (r: HomeRow) => { const cl: unknown = _lists.value.find(d => 'clId' in r.ref && d.cl.id === r.ref.clId)?.cl; return isRecord(cl) && cl.assign === 'person' && !isAssignedToMe(cl) ? 'others' : 'me' }
 const isDone = (t: { id: string, assign?: string | null, doneAt?: unknown }) => (t.assign === 'all' ? isMarkedByMe(t) || !!t.doneAt : !!t.doneAt)
 const todayRows = computed((): TodayRow[] => [...[
-  ...status.value.rows.map((r): TodayRow => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return { key: r.key, id: t?.id ?? r.key, src: 'shared', title: r.title, time: r.time, who: t ? _whoOf(t) : _listWho(r), late: r.tag?.k === 'late', done: false, ...(!t?.startedAt ? {} : _others(t) ? { busy: true } : { working: true }) } }),
+  ...status.value.rows.map((r): TodayRow => { const t = taskOf(r); return { key: r.key, id: t?.id ?? r.key, src: 'shared', title: r.title, time: r.time, who: t ? _whoOf(t) : _listWho(r), late: r.tag?.k === 'late', done: false, ...(!t?.startedAt ? {} : _others(t) ? { busy: true } : { working: true }) } }),
   // ほかの人の何日も続く業務は「自分以外」へ
-  ...status.value.long.flatMap((r): TodayRow[] => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return t && _others(t) ? [{ key: r.key, id: t.id, src: 'shared', title: r.title, time: '', who: 'others', late: r.tag?.k === 'late', done: false, busy: true }] : [] }),
-  ...todays.value.filter(t => !t.progress && !t.kind && isDone(t) && !t.closedAt && !isAutoTask(t)).map((t): TodayRow => ({ key: t.id, id: t.id, src: 'shared', title: t.text, time: t.dueTime || '', who: _whoOf(t), late: false, done: true })),
+  ...status.value.long.flatMap((r): TodayRow[] => { const t = taskOf(r); return t && _others(t) ? [{ key: r.key, id: t.id, src: 'shared', title: r.title, time: '', who: 'others', late: r.tag?.k === 'late', done: false, busy: true }] : [] }),
+  ...todays.value.filter(t => !isLong(t) && !t.kind && isDone(t) && !t.closedAt && !isAutoTask(t)).map((t): TodayRow => ({ key: t.id, id: t.id, src: 'shared', title: t.text, time: t.dueTime || '', who: _whoOf(t), late: false, done: true })),
 ].filter(r => !alertIds.value.has(r.id)), ...own.once.value])
 // 進行中: 自分が始めた業務（先の日の分も）と、何日も続く業務。ほかの人の分は「自分以外」（User 2027-01-02）。期限超過は元の場所に残す（User 2027-01-01）
-const working = computed(() => workingRows([...status.value.rows, ...status.value.long].filter(r => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return !!t && !alertIds.value.has(t.id) && !_others(t) }), { today, now: nowHm.value ? Date.now() : 0, taskOf: id => tasksById.value.get(id), who: displayWho }))
+const working = computed(() => workingRows([...status.value.rows, ...status.value.long].filter(r => { const t = taskOf(r); return !!t && (!!t.startedAt || _long(r)) && !alertIds.value.has(t.id) && !_others(t) }), { today, now: nowHm.value ? Date.now() : 0, taskOf: id => tasksById.value.get(id), who: r => (taskOf(r) && mineIds.value.has(r.key) ? '' : displayWho(r)) }))
 watch(startedId, async id => {
   if (!working.value.some(x => x.r.key === id)) return
   await pick('today')
@@ -227,18 +231,19 @@ function hideGuide() {
 const dockNow = ref(0)   // 下の帯の高さ（「元に戻す」を出す位置）
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
-// 行の2行目: サブタスクなど（担当は HomeRowSub、進行中は services/homeWorking）。今日の日付は右に出すので省く。イベントは期間・備考
-const rowSub = (r: HomeRow) => [r.tag && r.time ? r.words || hmLabel(r.time) : '', r.left, !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
+// 行の2行目（担当は HomeRowSub、進行中は services/homeWorking）。今日の日付は右に出すので省く。イベントは期間・備考
+const barsOf = (r: HomeRow) => { const t = taskOf(r); return t ? homeBars(t, _nowDay.value) : [] }
+const rowSub = (r: HomeRow) => { const b = barsOf(r); return [r.tag && r.time ? r.words || hmLabel(r.time) : '', b.some(x => x.k === 'steps') ? '' : r.left, !r.right.startsWith('本日') && !b.some(x => x.k === 'due') ? r.right : '', r.note].filter(Boolean).join(' ・ ') }
 const evSub = (e: HomeEvent) => [e.time ? hmLabel(e.time) + (e.endTime ? `〜${hmLabel(e.endTime)}` : '') : '終日', e.ends && !e.right.startsWith('本日') ? '本日まで' : '', e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // ○ でその場で済み・元に戻す（定期は開いて付ける。進行中はサブタスクが残っていれば確かめる）→ useQuickCheck
 const { quickable, quickCheck, undoOf, undoCheck, clearUndo, checkOther, doneKeys } = useQuickCheck(r => emit('openItem', r))
 const own = useHomeOwn({ personal, groups, today: _nowDay, split: () => split.value, check: checkOther })
 const openRow = (r: TodayRow) => (r.src === 'shared' ? openId(r.id) : own.open(r))
 // 2行目の担当。見出しで分かるもの（自分の欄の「あなた」など）は書かない
-const whoInToday = (r: HomeRow) => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return t && split.value && _others(t) ? displayWho(r) : '' }
-const startedSub = (r: HomeRow) => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return !t?.startedAt && !t?.progress ? '' : isWaiting(t) ? waitWords(t) : '進行中' }   // 期限超過と、ほかの人の行
+const whoInToday = (r: HomeRow) => { const t = taskOf(r); return t && split.value && _others(t) ? displayWho(r) : '' }
+const startedSub = (r: HomeRow) => { const t = taskOf(r); return !t || !(t.startedAt || t.progress || (_long(r) && !r.past)) ? '' : isWaiting(t) ? waitWords(t) : '進行中' }   // 期限超過と、ほかの人の行
 // 業務の1行（HomeTaskCard）に渡すもの
-const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: [startedSub(r), rowSub(r)].filter(Boolean).join(' ・ '), task: 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined })
+const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: [startedSub(r), rowSub(r)].filter(Boolean).join(' ・ '), task: taskOf(r), bars: barsOf(r) })
 const openMenu = (id: string) => emit('openItem', { type: 'menu', id })
 const openId = (id: string) => { const t = tasksById.value.get(id); if (t) emit('openItem', { type: 'task', id }) }
 

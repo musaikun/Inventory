@@ -1,21 +1,21 @@
 <script setup lang="ts">
 /**
  * 業務の登録・編集の入口（UX-001・User 2027-01-01）。ホーム（SessionListPage）とカレンダー（JournalPage）が同じものを使う。
- * ＋ → 何を追加するかを選ぶ → その種類の画面（TaskAddSheet）。業務を作る入口は「種類から新しく」と「お気に入りから」の2つだけ（User 2027-01-01）
+ * ＋ → 何を追加するか（タスク・予定・お知らせ）を選ぶ → その画面（TaskAddSheet）。業務を作る入口は「種類から新しく」と「お気に入りから」の2つだけ（User 2027-01-01）
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import WorkKinds, { type Choice } from './WorkKinds.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
 import WorkItems, { type WorkItem } from './WorkItems.vue'
 import NoticeSheet from './NoticeSheet.vue'
-import { currentStaff, isAuthenticated, isAdmin, staffNames } from '../composables/useAuth.js'
+import { currentStaff, isAuthenticated, isAdmin } from '../composables/useAuth.js'
 import { shopCode } from '../composables/storeShopCode.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import { pullTemplates, templateSummary } from '../composables/useTemplates.js'
 import { favorites } from '../composables/workLinks.js'
 import { readDraft, saveDraft, clearDraft, type DraftSlot, type WorkDraft } from '../composables/workDraft.js'
 import { asKind } from '../composables/taskFormState'
-import { entriesFor } from '../composables/workKinds'
+import { ENTRIES } from '../composables/workKinds'
 import { isRecord } from '../composables/configShape.js'
 import type { RegistrationTargets } from '../composables/registrationTargets.js'
 import type { Added } from '../composables/useTaskSubmit'
@@ -27,14 +27,14 @@ const step = ref<'' | 'kind' | 'notice'>(''), req = ref<Req | null>(null)
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined), rec = (v: unknown) => (isRecord(v) ? v : undefined)
 
 const choices = computed((): Choice[] => [
-  ...entriesFor(targets.value, staffNames.value.length),
+  ...ENTRIES,
   ...(targets.value.notice ? [{ k: 'notice', label: 'お知らせ', icon: 'chat', hint: '店の全員に知らせる' }] : []),
 ])
 const favs = computed((): WorkItem[] => favorites.value.map(t => ({ id: t.id, text: t.name, sub: templateSummary(t), go: true })))
 function start(r: Req) { step.value = ''; req.value = r }
 function pick(k: string) {
   if (k === 'notice') { step.value = k; return }
-  start({ kind: asKind(k) ?? 'task', someday: k === 'someday', date: date.value })
+  start({ kind: asKind(k) ?? 'task', date: date.value })
 }
 const pickFav = (id: string) => start({ template: favorites.value.find(t => t.id === id), date: date.value })
 
@@ -81,7 +81,7 @@ defineExpose({
   </WorkKinds>
   <NoticeSheet v-else-if="step === 'notice' && targets.notice" :send="targets.notice" @close="step = ''" />
   <TaskAddSheet
-    v-if="req" :start-kind="asKind(req.kind)" :someday="req.someday === true" :date="text(req.date)" :targets="targets" :template="rec(req.template)" :draft="rec(req.draft)"
+    v-if="req" :start-kind="asKind(req.kind)" :date="text(req.date)" :targets="targets" :template="rec(req.template)" :draft="rec(req.draft)"
     :edit-of="rec(req.editOf)" :edit-event="rec(req.editEvent)" :edit-task-of="rec(req.editTaskOf)" :plan-id="text(req.planId)" @close="req = null" @added="added" @keep="keep"
   />
   <Teleport to="body"><div v-if="msg" class="toast" data-type="success" role="status">{{ msg }}</div></Teleport>
