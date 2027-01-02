@@ -7,7 +7,7 @@
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 6px; background: var(--bg, #edf5f7); }   /* 上部の文字に背景のモチーフを重ねない */
 .ht-store { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(47,49,48,.08); border: 1px solid rgba(47,49,48,.2); color: var(--text-muted); max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 天気は日付の下。横に並べると、スマホの幅で店名が1文字まで縮む */
-.ht-when { flex: none; margin-left: auto; display: grid; justify-items: end; line-height: 1.3; font-size: 12.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ht-when { flex: none; margin-left: auto; display: grid; justify-items: end; line-height: 1.3; font-size: 13px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ht-bell { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -8px -6px -4px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--icon); cursor: pointer; }
 .ht-bell:active { background: #dfe8f8; }
 .ht-bell b { position: absolute; top: 2px; right: 1px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #24458c; color: #fff; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--bg); }
@@ -55,7 +55,7 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 @media (prefers-reduced-motion: reduce) { .ht-card.done, .ht-card.done .ht-ck { animation: none; } }
 .ht-t1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ht-t1 b { min-width: 0; }
-.ht-t2 { font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ht-t2 { font-size: 13px; font-weight: 500; line-height: 1.3; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ht-ck { position: relative; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.75px solid #8fa9b1; background: #fff; color: transparent; display: grid; place-items: center; padding: 0; cursor: pointer; transition: background .15s, border-color .15s; }
 /* 押せる範囲は44px。右は行の端で切れるので、左へ広げる */
 .ht-ck::before { content: ''; position: absolute; inset: -11px -3px -11px -19px; }
@@ -64,27 +64,17 @@ button.ht-card:active, .ht-card .ht-nm:active { background: #f4fafb; }
 .ht-to, .ht-go { flex: none; width: 22px; display: grid; place-items: center; font-size: 18px; color: #6f868e; cursor: pointer; }
 .ht-card.ask { flex-wrap: wrap; }
 .ht-nm { flex: 1; min-width: 0; display: grid; gap: 0; border: none; background: none; padding: 4px 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.ht-nm b { font-size: 14.5px; font-weight: 500; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
+.ht-nm b { font-size: 15px; font-weight: 500; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; }
 /* まだ開いていない業務は名前を太字に。左の「・」と紛れるので、点は足さない（User 2027-01-01） */
 .ht-card.fresh .ht-nm b { font-weight: 800; }
 .ht-now { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900; color: #2e2f2e; font-variant-numeric: tabular-nums; padding: 2px 0; }
 .ht-now::before, .ht-now::after { content: ""; height: 1.5px; background: var(--accent-ink); opacity: .45; }
 .ht-now::before { width: 8px; } .ht-now::after { flex: 1; }
 .ht-undo { position: fixed; left: 50%; bottom: calc(var(--dock-now, 72px) + 12px); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box;
-  padding: 10px 10px 10px 16px; border-radius: 14px; background: #2f3130; color: #fff; font-size: 13.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  padding: 10px 10px 10px 16px; border-radius: 14px; background: #2f3130; color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .ht-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-undo button { flex: none; border: none; border-radius: 9px; padding: 7px 12px; background: #fff; color: var(--primary); font: inherit; font-weight: 800; cursor: pointer; }
 .ht-none { font-size: 13px; color: var(--text-muted); font-weight: 700; text-align: center; margin: 0; padding: 14px 0; }
-
-
-.ht-first { margin: 0; padding: 14px; border-radius: 14px; background: var(--surface, #fff); box-shadow: 0 1px 4px rgba(0,0,0,.05); display: grid; gap: 4px; }
-.ht-first > b { font-size: 15px; font-weight: 800; color: var(--text); }
-.ht-first > small { font-size: 12.5px; color: var(--text-muted); line-height: 1.6; }
-.ht-first-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-.ht-first-acts button { min-height: 56px; border-radius: 14px; border: 1px solid var(--border, #d6e6ea); background: var(--surface, #fff); color: var(--text); font-size: 14px; font-weight: 800; cursor: pointer; display: grid; gap: 2px; align-content: center; padding: 6px 8px; }
-.ht-first-acts button.pri { border: none; background: var(--grad-btn); color: var(--on-grad); }
-.ht-first-acts button small { font-size: 12px; font-weight: 700; opacity: .8; }
-
 .ht-dayh{margin:0;padding:8px 3px 0;font-size:13px;font-weight:700;color:#4c6069}
 .ht-dayh.gap,section+.ht-dayh{margin-top:6px;border-top:1px solid var(--ln)}
 .hw+.ht-dayh{margin-top:0;border-top:0}

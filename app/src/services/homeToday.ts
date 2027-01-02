@@ -1,6 +1,6 @@
 /**
  * ホームの「今日のタスク」の分け方と並べ方（UX-001・User 2026-12-28）。
- * 自分の分を先に出し、引き受けられる・担当者未定・自分以外はその下で開閉する。並びはどれも時刻順。画面の状態に依らない純粋な関数
+ * 自分の分だけを数え、先に出す。引き受けられる・担当者未定・自分以外はその下で開閉する。並びはどれも時刻順。画面の状態に依らない純粋な関数
  */
 export type TodayWho = 'me' | 'offer' | 'none' | 'others'
 
@@ -13,7 +13,8 @@ export interface TodayRow {
   who: TodayWho
   late: boolean
   done: boolean
-  working?: boolean    // 作業中（一番上の欄に出すので、下の一覧には並べない。数には入れる）
+  working?: boolean    // 自分の作業中（一番上の欄に出すので、下の一覧には並べない。数には入れる）
+  busy?: boolean       // ほかの人が作業中
   sub?: string         // 2行目（自分のみ・全員完了だけ。共有の行の中身は HomeTaskCard）
   markable?: boolean   // ○を付けられる（同上）
 }

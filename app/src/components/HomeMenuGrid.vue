@@ -74,7 +74,7 @@ const fit = computed(() => ({ '--rows': sections.value.reduce((n, g) => n + Math
 @keyframes ht-pulse { 0%, 100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
 @keyframes ht-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ht-halo, .ht-spin { animation: none; } }
-.ht-sc b { font-size: 12.5px; display: block; }
+.ht-sc b { font-size: 13px; display: block; }
 /* 1枚が小さくなる低い画面では、名前が1行で収まるようアイコンと文字も小さくする。鍵は角に寄せて、アイコンを隠さない */
 @container (max-height: 650px) { .ht-ic { width: 30px; height: 30px; margin-bottom: 3px; border-radius: 10px; } .ht-lock { right: -8px; bottom: -1px; width: 15px; height: 15px; border-radius: 5px; } .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } }
 @media (max-width: 359px) { .ht-sc b { font-size: 11px; letter-spacing: -.02em; white-space: nowrap; } }

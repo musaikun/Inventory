@@ -36,7 +36,7 @@ article b { font-size: 15px; }
 article i { margin-left: 6px; font-style: normal; font-size: 12px; color: #b91c1c; }
 article p { margin: 4px 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
 footer { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
-footer small { font-size: 12.5px; color: #465a64; }
+footer small { font-size: 13px; color: #465a64; }
 footer button { min-height: 44px; border: 0; background: none; font: inherit; font-size: 13px; color: #a43a35; cursor: pointer; }
 .err { margin: 0; padding: 8px 6px; color: #a43a35; font-size: 13px; }
 </style>

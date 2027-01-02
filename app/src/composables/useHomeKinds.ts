@@ -13,18 +13,18 @@ export const KINDS = [
   { k: 'someday', title: 'いつか', icon: 'inbox' },
 ] as const
 export type HomeKind = typeof KINDS[number]['k']
-/** left: 残り。total: 済んだものも入れた数。extra: 数えないが中身はあるもの（本日の予定・何日も続く作業中）。late: 遅れがある。alert: 要確認の数（残りには足さない） */
-export interface KindCount { left: number, total: number, extra?: number, late?: boolean, alert?: number }
+/** left: 残り（今日は自分の分だけ・User 2027-01-02）。total: 済んだものも入れた数。extra: 数えないが中身はあるもの（本日の予定・何日も続く作業中）。rest: ほかの人の分・まだだれも引き受けていない分の残り。late: 遅れがある。alert: 要確認の数（残りには足さない） */
+export interface KindCount { left: number, total: number, extra?: number, rest?: number, late?: boolean, alert?: number }
 /** 下のボタン1つ。text は広い画面の大きいボタン、short は帯の件数 */
 export interface KindTile { k: HomeKind, title: string, icon: string, text: string, short: string, none: boolean, late: boolean, alert: boolean, on: boolean }
 /** 中身の見せ方（HomePanel）。next: 残っている次。alert: 一番上に要確認がある */
-export interface KindView { show: boolean, left: number, total: number, load: LoadState, next: { k: HomeKind, title: string, left: number } | null, allDone: boolean, alert: boolean }
+export interface KindView { show: boolean, left: number, total: number, load: LoadState, next: { k: HomeKind, title: string, left: number } | null, allDone: boolean, alert: boolean, rest: boolean }
 
 /** 今日のうちに片づけるもの。1つ終わったら、残っている次を案内する */
 const TODAY: readonly HomeKind[] = ['past', 'today', 'routine']
 
 export function kindTile(meta: typeof KINDS[number], c: KindCount, load: LoadState): KindTile {
-  const has = c.total + (c.extra ?? 0) + (c.alert ?? 0) > 0
+  const has = c.total + (c.extra ?? 0) + (c.rest ?? 0) + (c.alert ?? 0) > 0
   const wait = load === 'loading' ? '…' : load === 'failed' ? '—' : ''
   const text = c.left ? String(c.left) : c.total ? '済み' : has ? '0' : wait || 'なし'
   return { ...meta, text, short: text === '済み' ? '済' : text === 'なし' ? '0' : text, none: !c.left, late: !!c.late && c.left > 0, alert: !!c.alert, on: has }
@@ -34,9 +34,9 @@ export function kindView(k: HomeKind, picked: HomeKind, counts: Readonly<Record<
   const next = KINDS.find(x => x.k === nk)
   const left = nk ? counts[nk].left : 0
   return {
-    show: picked === k, left: counts[k].left, total: counts[k].total, load, alert: !!counts[k].alert,
+    show: picked === k, left: counts[k].left, total: counts[k].total, load, alert: !!counts[k].alert, rest: !!counts[k].rest,
     next: next ? { k: next.k, title: left ? next.title : '要確認', left: left || (counts[next.k].alert ?? 0) } : null,
-    allDone: TODAY.includes(k) && load === 'ok' && TODAY.every(x => !counts[x].left && !counts[x].alert) && TODAY.some(x => counts[x].total > 0),
+    allDone: TODAY.includes(k) && load === 'ok' && TODAY.every(x => !counts[x].left && !counts[x].alert && !counts[x].rest) && TODAY.some(x => counts[x].total > 0),
   }
 }
 

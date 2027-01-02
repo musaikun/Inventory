@@ -114,22 +114,40 @@ describe('繰り返しを直す', () => {
   })
 })
 
-describe('業務名の言葉から出す候補', () => {
+describe('業務名の言葉から日付・時刻を入れる', () => {
   const texts = () => [...sheet().querySelectorAll('.hints button')].map(b => b.textContent)
+  const said = () => sheet().querySelector('.hints span')?.textContent ?? ''
   const press = async t => click([...sheet().querySelectorAll('.hints button')].find(b => b.textContent === t))
-  it('押すと日付・時刻に入り、名前から消える。押すまで何も変えない', async () => {
+  const leave = async () => { nameIn().dispatchEvent(new Event('blur')); await tick() }
+  const md = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getMonth() + 1}/${d.getDate()}（${'日月火水木金土'[d.getDay()]}）` }
+  it('書くと押さなくても入り、欄を離れると名前から消える。打っている間は名前を変えない', async () => {
     await features('taskOptions'); await mount(); await type(nameIn(), '明日 15時から業者と打ち合わせ')
-    expect([texts().length, chosen('日付')]).toEqual([2, ['今日']])
-    await press('15:00からにする'); expect([value('時刻'), texts().length]).toEqual(['15:00から', 1])
-    await click(sheet().querySelector('.hints button')); expect([chosen('日付'), nameIn().value, texts()]).toEqual([['明日'], '業者と打ち合わせ', []])
+    expect([chosen('日付'), value('時刻'), nameIn().value, said(), texts()]).toEqual([['明日'], '15:00から', '明日 15時から業者と打ち合わせ', `${md(1)}・15:00から`, ['元に戻す']])
+    await type(nameIn(), '明後日 業者と打ち合わせ'); expect([value('時刻'), said()], '書き直せば入れ直す').toEqual(['', `${md(2)}`])
+    await type(nameIn(), '業者と打ち合わせ'); expect([chosen('日付'), said()], '言葉を消せば戻る').toEqual([['今日'], ''])
+    await type(nameIn(), '明日 業者と打ち合わせ'); await leave(); expect([chosen('日付'), nameIn().value]).toEqual([['明日'], '業者と打ち合わせ'])
+    await type(nameIn(), '業者と打ち合わせ 2回目'); expect(chosen('日付'), '消したあとに書き足しても残る').toEqual(['明日'])
   })
-  it('「毎週…」を押すと繰り返しに変わる。もう繰り返しなら日付の候補は出さない', async () => {
-    await mount(); await type(nameIn(), '毎週月・木曜 ゴミ出し'); await press('毎週 月・木にする')
-    expect([title(), chosen('曜日'), nameIn().value]).toEqual(['繰り返しを追加', ['月', '木'], 'ゴミ出し']); await type(nameIn(), '明日 ゴミ出し'); expect(texts()).toEqual([])
+  it('「元に戻す」で日付も名前も戻り、そのあとは押したときだけ入る', async () => {
+    await mount(); await type(nameIn(), '明日の仕込み'); await leave(); expect(nameIn().value).toBe('仕込み')
+    await press('元に戻す'); expect([chosen('日付'), nameIn().value, texts()]).toEqual([['今日'], '明日の仕込み', [`${md(1)}にする`]])
+    await press(`${md(1)}にする`); expect([chosen('日付'), nameIn().value]).toEqual([['明日'], '仕込み'])
   })
-  it('午前か午後か分からなければ両方。繰り返しでは「から」を出さない。言葉が無ければ出さない', async () => {
-    await mount(); for (const v of ['今日の日報', '3日分の仕込み', 'ビールの発注']) { await type(nameIn(), v); expect(texts(), v).toEqual([]) }
-    await type(nameIn(), '毎日 3時に検温'); await press('毎日にする'); expect(texts()).toEqual(['15:00にする', '3:00にする'])
-    await press('15:00にする'); expect([value('時刻'), nameIn().value]).toEqual(['15:00', '検温']); await type(nameIn(), '9時から仕込み'); expect(texts()).toEqual([])
+  it('自分で決めた日付は変えない。カレンダーの日から足すときは候補だけ', async () => {
+    await mount(); await type(nameIn(), '明日 発注'); await click(btn('今日', group('日付'))); await type(nameIn(), '明日 発注する')
+    expect([chosen('日付'), texts()]).toEqual([['今日'], [`${md(1)}にする`]])
+    app.unmount(); await mount({ date: key(3) }); await type(nameIn(), '明日 発注')
+    expect(texts()).toEqual([`${md(1)}にする`])
+  })
+  it('「毎週…」は繰り返しに変わり、消せば戻る。登録する名前に言葉は残らない', async () => {
+    await mount(); await type(nameIn(), '毎週月・木曜 ゴミ出し'); expect([title(), chosen('曜日')]).toEqual(['繰り返しを追加', ['月', '木']])
+    await type(nameIn(), 'ゴミ出し'); expect(title()).toBe('タスクを追加')
+    await type(nameIn(), '明日 ゴミ出し'); await click(go()); await tick()
+    const { aliveTasks } = await T(); expect(aliveTasks.value.map(t => [t.text, t.date])).toEqual([['ゴミ出し', key(1)]])
+  })
+  it('午前か午後か分からなければ先の方を入れ、もう一方に変えられる。言葉が無ければ何もしない', async () => {
+    await mount(); for (const v of ['今日の日報', '3日分の仕込み', 'ビールの発注']) { await type(nameIn(), v); expect([texts(), said()], v).toEqual([[], '']) }
+    await type(nameIn(), '毎日 3時に検温'); expect([value('時刻'), texts()]).toEqual(['15:00', ['元に戻す', '3:00に']])
+    await press('3:00に'); expect([value('時刻'), said(), texts()]).toEqual(['03:00', '毎日・3:00', ['元に戻す']])
   })
 })

@@ -106,7 +106,7 @@ function addFirstAxis() {
 .ht-sh-h button { border: none; background: none; font-size: 16px; color: var(--text-muted); cursor: pointer; min-width: 40px; min-height: 40px; }
 .ht-sh-b { display: grid; gap: 4px; text-align: left; border: none; border-radius: 14px; background: #f2fafc; padding: 14px; font: inherit; color: var(--text); cursor: pointer; }
 .ht-sh-b b { font-size: 15px; }
-.ht-sh-b small { font-size: 11.5px; font-weight: 700; color: var(--text-muted); }
+.ht-sh-b small { font-size: 12px; font-weight: 700; color: var(--text-muted); }
 .ht-sh-b small.ok { color: #17663a; }
 .ht-sh-b.add { background: none; border: 1.5px dashed #cecfce; color: #2f302f; }
 .ht-sh-b.route { background: #eff3fa; box-shadow: inset 0 0 0 2px var(--accent); }

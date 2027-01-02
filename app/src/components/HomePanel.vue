@@ -15,11 +15,12 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ next: [k: HomeKind] }>()
 const said = computed(() => {
-  const { load, total, allDone, alert } = props.v
+  const { load, total, allDone, alert, rest } = props.v
   if (!total && load === 'loading') return '読み込み中…'
   if (!total && load === 'failed') return 'まだ読み込めていません'
   if (allDone) return '今日やることは、全部終わりました'
   if (alert) return total ? 'あとは要確認だけです' : 'ほかのタスクはありません'
+  if (rest) return total ? '自分のタスクは、全部終わりました' : '自分のタスクはありません'
   return total ? 'ここは全部終わりました' : '今はありません'
 })
 </script>
@@ -42,7 +43,7 @@ const said = computed(() => {
 .hp-h small { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hs-in { display: grid; min-width: 0; }
 .hp-none { margin: 0; padding: 18px 0; font-size: 16px; font-weight: 700; }
-.hp-next { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; margin-bottom: 12px; padding: 0 12px 0 16px; border: 0; border-radius: 14px; background: #24458c; color: #fff; font: inherit; font-size: 15.5px; font-weight: 700; text-align: left; cursor: pointer;
+.hp-next { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; margin-bottom: 12px; padding: 0 12px 0 16px; border: 0; border-radius: 14px; background: #24458c; color: #fff; font: inherit; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer;
   box-shadow: 0 2px 0 #142c5e, 0 4px 10px rgba(18,48,58,.2); transition: transform .1s, box-shadow .1s; }
 .hp-next span { flex: 1; }
 .hp-next:active { transform: translateY(2px); box-shadow: none; }

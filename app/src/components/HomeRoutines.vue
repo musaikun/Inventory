@@ -107,7 +107,7 @@ div:has(> .ht-card) + div > .ht-card::before { content: ''; position: absolute; 
 .it { display: flex; align-items: center; gap: 10px; padding: 2px 3px; }
 .it::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: #8fa9b1; }
 .tx { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-.tx small { flex: none; font-size: 12.5px; font-weight: 500; color: #526570; }
+.tx small { flex: none; font-size: 13px; font-weight: 500; color: #526570; }
 .more { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 3px; border-top: 1px solid var(--ln, #e1eaed); font-size: 13px; font-weight: 700; color: #303130; }
 .err { margin: 0; padding: 4px 5px; font-size: 13px; color: #a43a35; }
 </style>

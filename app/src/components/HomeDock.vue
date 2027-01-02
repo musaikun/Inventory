@@ -52,7 +52,7 @@ button { font: inherit; border: 0; cursor: pointer; }
 .dk { flex: none; position: relative; z-index: 3; box-sizing: border-box; padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: var(--bg); box-shadow: 0 -5px 14px rgba(18,48,58,.11);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .dk-top { display: flex; align-items: center; justify-content: space-between; height: 48px; }
-.ht-fab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+.ht-fab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .ht-fab.cal { padding: 0 10px 0 4px; background: none; color: var(--icon); }
 /* 見える高さは38px、押せる高さは44px */
 .ht-fab.add { position: relative; z-index: 0; margin-left: auto; padding: 0 16px 0 12px; background: none; color: var(--on-accent); transition: transform .1s; }
@@ -62,7 +62,7 @@ button { font: inherit; border: 0; cursor: pointer; }
 .dk-big { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .dk-big button { position: relative; display: grid; grid-template-columns: 1fr auto; align-content: space-between; min-height: 62px; box-sizing: border-box; padding: 6px 10px 6px 11px; border-radius: 14px; background: var(--surface); color: var(--text); text-align: left;
   box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); transition: transform .1s, box-shadow .1s, background-color .2s; }
-.dk-big span { grid-column: 1 / -1; font-size: 14.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+.dk-big span { grid-column: 1 / -1; font-size: 15px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
 .dk-big b { font-size: 25px; line-height: 1; font-variant-numeric: tabular-nums; }
 .dk-big :deep(svg) { align-self: end; color: var(--icon); }
 .dk-big .none { color: #566b74; } .dk-big .none span { font-weight: 600; } .dk-big .none b { align-self: end; font-size: 16px; font-weight: 600; line-height: 1.25; } .dk-big .none :deep(svg) { opacity: .55; }
@@ -81,7 +81,8 @@ button { font: inherit; border: 0; cursor: pointer; }
 .dk-bar button:not(:disabled):active { background: #dfe8f8; }
 .dk-bar [aria-pressed=true], .dk-bar [aria-pressed=true]:active, .dk-bar [aria-pressed=true] b { background: #24458c; color: #fff; font-weight: 700; }
 .dk em { position: absolute; top: 7px; right: 8px; box-sizing: border-box; min-width: 19px; height: 19px; border-radius: 10px; background: #c2362f; color: #fff; font-style: normal; font-size: 12px; font-weight: 800; line-height: 19px; text-align: center; }
-.dk-bar em { top: -2px; right: -1px; min-width: 16px; height: 16px; line-height: 16px; }
+/* その種類の数のすぐ右に付ける（端に置くと、隣の種類の印に見える） */
+.dk-bar em { top: 1px; right: auto; left: calc(50% + 11px); min-width: 16px; height: 16px; line-height: 16px; }
 .dk [aria-pressed=true] em { box-shadow: 0 0 0 1.5px #fff; }
 /* 広い画面: 固定せず、一覧の上に大きいボタンのまま */
 @media (min-width: 1024px) {

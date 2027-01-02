@@ -23,7 +23,7 @@ const emit = defineEmits<{ check: [r: HomeRow], open: [r: HomeRow], menu: [id: s
 
 <style scoped>
 .hw { --ln: #b9cae6; margin: 0 -18px 4px; padding: 0 18px 4px; background: #dbe6f7; }
-h3 { margin: 0; padding: 9px 3px 1px; font-size: 14.5px; font-weight: 700; color: var(--icon); }
+h3 { margin: 0; padding: 9px 3px 1px; font-size: 15px; font-weight: 700; color: var(--icon); }
 .ht-card { min-height: 54px; }
 .ht-card :deep(.ht-nm b) { font-weight: 700; }
 /* 左の「・」を大きくして動かす。待っているものは輪だけ */

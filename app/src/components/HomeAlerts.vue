@@ -46,5 +46,5 @@ defineExpose({ locate })
 <style scoped src="./HomeTop.css"></style>
 <style scoped>
 .al { display: flex; align-items: center; gap: 5px; color: #b42318; }
-.more { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 5px 0 22px; border: 0; border-top: 1px solid var(--ln); background: none; font: inherit; font-size: 13.5px; font-weight: 700; color: inherit; cursor: pointer; }
+.more { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 5px 0 22px; border: 0; border-top: 1px solid var(--ln); background: none; font: inherit; font-size: 14px; font-weight: 700; color: inherit; cursor: pointer; }
 </style>

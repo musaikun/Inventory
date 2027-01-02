@@ -65,7 +65,7 @@ const oneDay = !!editOf && editOf.repeat === 'none'   // その日の1回きり�
 const { meaning, more, slots, tiles, why } = useTaskOptions({ f, today, editing, locked, oneDay,
   endable: !editOf || isAdmin.value || isMeId(editOf.createdById), steps: !editTaskOf && !props.planId, scope: routineOptions.value && !!editOf && editOf.repeat !== 'none' && !editOf.paused,
   groupRepeat: () => !!props.targets.groupRepeat, repeatLabel: () => repeatLabel.value, dayLabel: md, whoName: () => whoName.value })
-const hints = useNameHints({ f, today, setRepeat, meaning: () => meaning.value, canRepeat: () => !props.planId && (kind.value === 'task' || kind.value === 'own' || (kind.value === 'group' && !!props.targets.groupRepeat)) })
+const { hints, got, settle, undo } = useNameHints({ f, today, auto: !editing && !props.template && !props.draft && !props.date && !props.someday, setRepeat, meaning: () => meaning.value, canRepeat: () => !props.planId && (kind.value === 'task' || kind.value === 'own' || (kind.value === 'group' && !!props.targets.groupRepeat)) })
 
 // 終わる日に選べる最初の日。繰り返しは始める日と同じでもよい（1日だけなら期間にしない）
 const endMin = computed(() => { const from = day.value || today; return repeat.value !== 'none' ? (from > today ? from : today) : dayPlus(from, 1) })
@@ -89,7 +89,7 @@ async function show(k: PanelKey) {
 }
 const RULES = [['none', 'しない'], ['daily', '毎日'], ['weekly', '毎週'], ['monthly', '毎月']] as const
 const rules = computed(() => (kind.value === 'repeat' ? RULES.slice(1) : RULES))
-/** 名前の上の1行。言葉から出す候補か、ひとこと（場所はいつも取っておく） */
+/** 名前の上の1行。名前の言葉から入れた中身か候補、無ければひとこと（場所はいつも取っておく） */
 const tip = computed(() => (locked ? '一度済ませたので、日付と繰り返しは変えられません' : kind.value !== 'repeat' && !day.value ? 'ホームの「いつか」に入ります' : kind.value === 'group' && !editing ? '対象者は、登録したあとは変えられません' : editing ? '' : info.value.hint))
 function toggleId(id: string) { ids.value = ids.value.includes(id) ? ids.value.filter(x => x !== id) : [...ids.value, id] }
 
@@ -113,7 +113,7 @@ const { err, busy, saved, canSubmit, submit } = useTaskSubmit({
   f, today, whoName, blocked: computed(() => !!why.value), repeatDays, ruleText, targets: () => props.targets,
   editOf, editEvent, editTaskOf, editOwn, planId: props.planId, added: a => { forget(); emit('added', a) }, close: () => emit('close'),
 })
-function send() { list.value?.flush(); void submit() }
+function send() { settle(); list.value?.flush(); void submit() }
 const ok = computed(() => (saved.value ? (saved.value.id ? '添付を送り直す' : '閉じる') : busy.value && files.value.length ? '添付を送信中…' : editing ? '保存' : '登録'))
 // 自分のみ・複数人は下書きにしない（端末に残すと、ほかの人の目に触れうる）
 const draftable = computed(() => !editing && !props.planId && kind.value !== 'own' && kind.value !== 'group')
@@ -143,11 +143,11 @@ watch(() => [formKey(f), draftable.value], () => {
   <FormPage :icon="info.icon" :title="heading" :ok="ok" :cancel="saved ? '閉じる' : 'キャンセル'" :disabled="!saved && !canSubmit" :busy="busy" :err="err" :locked="!!saved" @close="tryClose" @submit="send">
     <template v-if="!editing && !planId && !saved" #head><button type="button" @click="choosing = true">種類を変える</button></template>
     <template #top>
-      <div class="nm"><label for="wf-name">{{ kind === 'event' ? '予定の名前' : '業務名' }}</label>
+      <div :class="['nm', { got }]"><label for="wf-name">{{ kind === 'event' ? '予定の名前' : '業務名' }}</label>
         <!-- mousedown を止めて、打っている途中のキーボードを閉じない -->
-        <div role="status" class="hints"><template v-if="!editing && hints.length"><button v-for="x in hints" :key="x.text" type="button" @mousedown.prevent @click="useHint(x.use, $event)">{{ x.text }}</button></template><small v-else>{{ tip }}</small></div>
+        <div role="status" class="hints"><template v-if="got"><span>{{ got.text }}</span><button type="button" @mousedown.prevent @click="useHint(undo, $event)">元に戻す</button><button v-if="got.other" type="button" @mousedown.prevent @click="got.other.use">{{ got.other.text }}</button></template><template v-else-if="!editing && hints.length"><button v-for="x in hints" :key="x.text" type="button" @mousedown.prevent @click="useHint(x.use, $event)">{{ x.text }}</button></template><small v-else>{{ tip }}</small></div>
       </div>
-      <input id="wf-name" ref="nameEl" v-model="name" type="text" class="wf-t" :maxlength="TASK_TEXT_MAX" :placeholder="`例 ${kind === 'event' ? '保健所の立ち入り' : '備品を発注する'}`" autocomplete="off" enterkeyhint="done" />
+      <input id="wf-name" ref="nameEl" v-model="name" type="text" class="wf-t" :maxlength="TASK_TEXT_MAX" :placeholder="`例 ${kind === 'event' ? '保健所の立ち入り' : '備品を発注する'}`" autocomplete="off" enterkeyhint="done" @blur="settle" />
     </template>
 
     <div v-if="shown" ref="panel" class="pn" :data-panel="shown">
@@ -194,6 +194,9 @@ watch(() => [formKey(f), draftable.value], () => {
 .nm label { flex: none; }
 .hints { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; height: 46px; padding: 0 2px; overflow-x: auto; scrollbar-width: none; }
 .hints button { flex: none; min-height: 42px; padding: 0 12px; border: 0; border-radius: 99px; background: none; box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--icon); font-size: 14px; font-weight: 700; white-space: nowrap; }
+/* 入れた中身と「元に戻す」が狭い画面でも収まるよう、欄の名前は読み上げだけにする */
+.got label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hints span { flex: none; font-size: 15px; font-weight: 700; color: var(--icon); white-space: nowrap; }
 .hints small { font-size: 13px; line-height: 1.35; color: #3f5a62; }
 .pn { flex: 1 0 auto; display: flex; flex-direction: column; gap: 10px; }
 .slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; border-bottom: 1px solid #b3c5cc; }

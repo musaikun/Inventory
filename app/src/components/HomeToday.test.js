@@ -64,3 +64,15 @@ it('閉じた見出しにも「!」（遅れ）と「新」（まだ開いてい
   app.mount(host); await nextTick()
   expect([...host.querySelectorAll('.hs-h')].map(e => e.querySelector('b').textContent + [...e.querySelectorAll('em')].map(x => x.textContent).join(''))).toEqual(['引き受けられる新', '担当者未定新', '自分以外!', '完了済み'])
 })
+
+it('残りが無いときは、ほかの人の分が残っていても自分の分のことだけを言い、要確認があれば先にそれを言う', async () => {
+  const { ref } = await import('vue')
+  const row = (id, who, x) => ({ key: id, id, src: 'shared', title: id, time: '', who, late: false, done: false, ...x }), v = ref(V(0, 1, { rest: true }))
+  host = document.createElement('div'); document.body.appendChild(host)
+  app = createApp({ render: () => h(HomeToday, { list: [row('a', 'me', { done: true }), row('b', 'others', { busy: true })], rowOf: new Map(), now: '10:00', split: true, busy: false, error: '', load: 'ok', v: v.value }, { default: () => null }) })
+  app.mount(host); await nextTick()
+  expect(host.querySelector('.hp-none').textContent).toBe('自分のタスクは、全部終わりました')
+  expect(host.querySelector('.w-others small').textContent).toBe('作業中 1')
+  v.value = V(0, 1, { rest: true, alert: true }); await nextTick()
+  expect(host.textContent).toContain('あとは要確認だけです'); expect(host.textContent).not.toContain('全部終わりました')
+})

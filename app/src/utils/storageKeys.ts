@@ -64,6 +64,7 @@ export const STORAGE_KEYS = {
   hints:            '_hints_v1',
   routeMigrateAsked: '_route_migrate_asked_v1',   // 並び替え（保管場所など）を導線へ移すか訊いた（この端末で1回だけ）
   menuTip:          '_menu_tip_v1',   // メニューを開いたことがあるか（無ければ吹き出しで場所を教える・HomeSwitch）
+  homeFirstOff:     '_home_first_off_v1', // 品目の用意の案内を「今はしない」にした店（端末ごと・UX-001）
   homeOpen:         '_home_open_v1',   // ホームの欄を開いているか { 欄: true/false }（端末ごと・UX-001）
   tasks:            'inventory_tasks_v1',  // カレンダーのやること（店で共有・サーバーと同期）
   tasksSeen:        '_tasks_seen_v1',      // この端末で他の人の追加を最後に確認した時刻（端末ごと）
