@@ -214,7 +214,7 @@ const SCREENS = [
   ['01-home-add-list', [], async p => {
     await openRegistration(p,'開店準備','repeat')
     await tile(p,'list')
-    for(const t of ['照明をつける','レジを開ける']){ await p.getByLabel('サブタスクを書く').fill(t); await p.getByRole('button',{name:'足す',exact:true}).click() }
+    for(const t of ['照明をつける','レジを開ける']){ await p.getByLabel('サブタスクを書く').fill(t); await p.getByRole('button',{name:'追加',exact:true}).click() }
   }],
   ['01-home-add-weekly', [], async p => {
     await openRegistration(p,'開店準備','repeat')
@@ -225,7 +225,7 @@ const SCREENS = [
     await p.getByRole('button',{name:'チェック表',exact:true}).click()
     await p.locator('.wp').getByRole('button',{name:'追加',exact:true}).click()
     await p.getByLabel('チェック表の名前').fill('閉店チェック')
-    for(const t of ['ガスの元栓を閉める','戸締まりを確認する']){ await p.getByLabel('項目を書く').fill(t); await p.getByRole('button',{name:'足す',exact:true}).click() }
+    for(const t of ['ガスの元栓を閉める','戸締まりを確認する']){ await p.getByLabel('項目を書く').fill(t); await p.getByRole('button',{name:'追加',exact:true}).click() }
   }],
   ['01-home-add-progress', [], async p => {
     await withStaff(p)
@@ -291,7 +291,7 @@ const SCREENS = [
   ['02-work-list', ['work:repeat']],
   ['02-work-routine', ['work:repeat'], async p => { await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click() }],
   ['02-work-history', ['work:done']],
-  ['02-work-table', ['work:done'], async p => { await p.getByLabel('履歴の種類').selectOption('table') }],
+  ['02-work-table', ['work:done'], async p => { await p.locator('[aria-label=履歴の種類] [data-k=table]').click() }],
   // 消した繰り返しも30日は元に戻せる
   // お気に入りに入れた業務の詳細と、お気に入りの一覧・中身
   ['02-work-links', [], async p => {
@@ -327,14 +327,14 @@ const SCREENS = [
     const cl=(await api('POST',url,{token,body:{id:'shot_gone',name:'古い繰り返し',repeat:'daily',startDate:day,items:[]}})).body.checklist
     await api('POST',url,{token,body:{...cl,deletedAt:new Date().toISOString(),baseUpdatedAt:cl.updatedAt}})
     await p.reload()
-    await expect(p.locator('.hh-gone',{hasText:'古い繰り返し'}).getByRole('button',{name:'元に戻す'})).toBeVisible()
+    await expect(p.locator('.wi',{hasText:'古い繰り返し'}).getByRole('button',{name:'元に戻す'})).toBeVisible()
   }],
   ['02-work-routine-end', ['work:repeat'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
     await inDock(p,'end')
     await p.locator('.ws summary').click()
   }],
-  ['02-work-changes', ['work:done'], async p => { await p.getByLabel('履歴の種類').selectOption('checklist'); await expect(p.getByLabel('チェックした記録も出す')).toBeVisible() }],
+  ['02-work-changes', ['work:done'], async p => { await p.locator('[aria-label=履歴の種類] [data-k=checklist]').click(); await expect(p.getByLabel('チェックした記録も出す')).toBeVisible() }],
   ['02-work-closed', ['work:repeat'], async p => { await p.locator('.sc summary').click() }],
   ['02-work-routine-from', ['work:repeat'], async p => {
     await p.getByRole('dialog', { name: '業務管理' }).getByRole('button', { name: /冷蔵庫の温度/ }).first().click()
@@ -372,7 +372,7 @@ const SCREENS = [
     await expect(p.locator('.wp [data-k=later]')).toHaveAttribute('aria-pressed','true')
     await p.evaluate(() => history.replaceState({ pt: 2, keys: ['work:done'] }, ''))
     await p.reload()
-    await p.getByLabel('履歴の種類').selectOption('skip')
+    await p.locator('[aria-label=履歴の種類] [data-k=skip]').click()
     await expect(p.locator('.wi button')).toHaveCount(1)
   }],
   ['01-home-group-repeat', [], async p => {
@@ -456,7 +456,7 @@ const SCREENS = [
     await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_cal',text:'納品の立ち会い',date:day,dueTime:'10:00',assign:'anyone',updatedAt:at}})
     await api('POST',`/store/${code}/tasks`,{token,body:{id:'shot_calp',text:'冷蔵庫の修理',date:day,progress:'doing',assign:'anyone',updatedAt:at}})
     await p.reload()
-    await p.locator(`.jm-c[data-date="${day}"]`).first().click()
+    await p.locator(`.jm-c[data-date="${day}"]`).first().click({ position: { x: 20, y: 12 } })
     await expect(p.locator('.dt-row',{hasText:'閉店のチェック表'}).locator('.dt-to')).toBeVisible()
   }],
   // 今日の一番上の「要確認」（差し戻し3件。1件だけ見せて畳む）と、全員完了の繰り返し

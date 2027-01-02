@@ -62,7 +62,7 @@ describe('長押しのメニュー', () => {
     await mount(t)
     await press('繰り返しにする'); await press('毎日')
     expect(taskById(t.id).deletedAt ?? null).toBeNull()
-    expect(document.querySelector('.tq [role=alert]').textContent).not.toBe('')
+    expect(document.querySelector('.ws [role=alert]').textContent).not.toBe('')
     expect(ev.close).not.toHaveBeenCalled()
   })
   it('過ぎた業務は今日からの定期に。進行中・全員完了・管理者だけは定期にできない', () => {

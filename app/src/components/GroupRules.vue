@@ -30,7 +30,7 @@ defineExpose({ rules, open, tried, failed, load })
 const changed = computed(() => [...ids.value].sort().join() !== [...(target.value?.ids ?? [])].sort().join())
 async function members(r: GroupRule) { if (await save({ op: 'members', id: r.id, version: r.version, ids: ids.value })) sheet.value = '' }
 async function end(r: GroupRule) {
-  if (await askConfirm({ title: 'この繰り返しを終える', body: `「${r.text}」は今日から出なくなります（今日の分を誰かが付けていれば、その回は残ります）。これまでの記録は残ります。元に戻すことはできません。`, ok: '終える', danger: true })
+  if (await askConfirm({ title: 'この繰り返しを終了しますか？', body: `「${r.text}」は今日から出なくなります（今日の分を誰かが付けていれば、その回は残ります）。これまでの記録は残ります。元に戻すことはできません。`, ok: '終了する', danger: true })
     && target.value?.id === r.id && await save({ op: 'end', id: r.id, version: r.version })) sheet.value = ''
 }
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
@@ -59,7 +59,7 @@ const rows = computed(() => { const r = target.value; return r ? [{ k: '繰り�
       <div class="wf-sg n2" role="group" aria-label="対象者"><button v-for="p in staffNames" :key="p.id" type="button" :aria-pressed="ids.includes(p.id)" :disabled="busy" @click="ids = ids.includes(p.id) ? ids.filter(x => x !== p.id) : [...ids, p.id]">{{ p.name }}</button></div>
     </FormPage>
     <WorkSheet v-if="sheet === 'end'" title="終わらせる" @close="sheet = ''">
-      <button type="button" class="l del" :disabled="busy" @click="end(target)">この繰り返しを終える<small>今日から出なくなります。これまでの記録は残ります</small></button>
+      <button type="button" class="l del" :disabled="busy" @click="end(target)">この繰り返しを終了する<small>今日から出なくなります。これまでの記録は残ります</small></button>
     </WorkSheet>
   </WorkPage>
 </template>

@@ -12,8 +12,8 @@ const emit = defineEmits<{ check: [r: HomeRow], open: [r: HomeRow], menu: [id: s
 </script>
 
 <template>
-  <section class="hw" aria-label="作業中">
-    <h3>作業中 {{ rows.length }}</h3>
+  <section class="hw" aria-label="進行中">
+    <h3>進行中 {{ rows.length }}</h3>
     <HomeTaskCard
       v-for="x in rows" :key="x.r.key" v-bind="card(x.r)" :class="{ wait: x.wait, in: x.r.key === startedId }" :lead="x.lead" who="" :right="x.time" :tone="x.tone" :sub="x.sub"
       @check="emit('check', x.r)" @open="emit('open', x.r)" @menu="id => emit('menu', id)"

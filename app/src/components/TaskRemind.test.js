@@ -46,15 +46,15 @@ it('入っているリマインドを見せ、取り消せる。日時も指定�
   api.list = [{ taskId: t.id, at: new Date(2026, 11, 29, 9).toISOString() }]
   await mount(t); expect(host.querySelector('.tq-on').textContent).toBe('明日 9:00にリマインドします')
   await press('リマインド')
-  const input = host.querySelector('input'); const set = async v => { input.value = v; input.dispatchEvent(new Event('input')); await tick(); await press('決定') }
-  await set('2026-12-28T09:00'); expect(host.querySelector('[role=alert]').textContent).toContain('これから'); expect(api.posts).toEqual([])
+  const input = document.querySelector('.ws input'); const set = async v => { input.value = v; input.dispatchEvent(new Event('input')); await tick(); await press('決定') }
+  await set('2026-12-28T09:00'); expect(document.querySelector('.ws [role=alert]').textContent).toContain('これから'); expect(api.posts).toEqual([])
   await press('リマインドを取り消す'); expect(api.posts).toEqual([{ taskId: t.id, at: null }])
 })
 it('保存できなければ理由を出す。通知がオフなら、オンにする案内を残す。未対応のサーバーでは出さない', async () => {
   const t = addTask('2026-12-28', '掃除', { mode: 'anyone' })
   api.fail = new Error('x'); push.on.value = false
   await mount(t); await press('リマインド'); await press('明日の朝')
-  expect(host.querySelector('[role=alert]').textContent).not.toBe('')
+  expect(document.querySelector('.ws [role=alert]').textContent).not.toBe('')
   api.fail = null; await press('明日の朝')
   expect(done).not.toHaveBeenCalled(); expect(text()).toContain('この端末の通知がオフ')
   await press('通知をオンにする'); expect(push.sub).toHaveBeenCalled()

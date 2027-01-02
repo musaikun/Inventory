@@ -137,7 +137,7 @@ function _submitEvent(ax: TaskSubmitAx, text: string): { edited: boolean } {
     if (!editTask(ev.id, fields)) throw new Error('直せませんでした')
     if ((ev.note || '') !== ax.f.note.value.trim()) setTaskNote(ev.id, ax.f.note.value)
     if ((ev.deadline || null) !== until) updateProgress(ev.id, { deadline: until })
-  } else if (!addTask(fields.date, text, null, fields.dueTime, { note: ax.f.note.value, endTime: fields.endTime, category: fields.category, deadline: until })) throw new Error('足せませんでした')
+  } else if (!addTask(fields.date, text, null, fields.dueTime, { note: ax.f.note.value, endTime: fields.endTime, category: fields.category, deadline: until })) throw new Error('追加できませんでした')
   return { edited: !!ev }
 }
 
@@ -178,7 +178,7 @@ async function _submitChecklist(ax: TaskSubmitAx, text: string): Promise<{ edite
 async function _okIfSame(text: string, day: string): Promise<boolean> {
   const same = findSameTask(day, text)
   if (!same) return true
-  return askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが足しています。` : '', ok: 'それでも足す', cancel: 'やめる' })
+  return askConfirm({ title: `「${text}」はもうあります`, body: same.createdBy ? `${same.createdBy}さんが追加しています。` : '', ok: 'それでも追加' })
 }
 
 /** やること（いつか・進行中・日付つき） */
@@ -191,7 +191,7 @@ async function _submitTask(ax: TaskSubmitAx, text: string): Promise<{ edited: bo
     ...(f.items.value.length ? { steps: f.items.value.map(x => ({ text: x.text })) } : {}),
     ...(progress ? { progress: 'doing' } : {}), deadline: f.deadline.value || null, ...ax.options(),
   })
-  if (!made) throw new Error('足せませんでした')
+  if (!made) throw new Error('追加できませんでした')
   if (!await sendFiles(ax, { id: made.id, kind: placeOf(ax), of: '' })) return null
   return { edited: false }
 }

@@ -21,24 +21,26 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; document.body.inne
 it('種類を選ぶと、その登録だけが開く。いつかは日付が未定のタスク。入った場所を知らせる', async () => {
   await mount(); vm.choose({ personal: vi.fn(), notice: vi.fn() }); await tick()
   expect([...menu().querySelectorAll('.wk-g b')].map(x => x.textContent)).toEqual(['タスク', '繰り返し', '進行中', '予定', 'いつか', '自分のみ', 'お知らせ'])
-  expect(menu().querySelector('[data-k=fav]').textContent).toBe('お気に入りから追加')
   expect(menu().querySelector('[data-k=own]').textContent).toContain('ほかの人には見えない')
   await pick('someday')
   expect([menu(), title(), chosen('日付')]).toEqual([null, 'タスクを追加', ['未定']])
   await type(nameIn(), '棚の整理'); await click(go())
   expect([sheet(), document.body.querySelector('.toast').textContent]).toEqual([null, '「棚の整理」を「いつか」に登録しました'])
 })
-it('お気に入りが無ければ、入れ方を伝える。種類へ戻れる', async () => {
-  await mount(); vm.choose(); await tick(); await pick('fav')
+it('お気に入りは種類の下にそのまま並び、1回押せば登録の画面。無ければ、入れ方を伝える', async () => {
+  await mount(); vm.choose(); await tick()
   expect(menu().textContent).toContain('まだありません')
-  await click(menu().querySelector('footer button')); expect(menu().querySelector('h2').textContent).toBe('何を追加しますか')
+  const T = await import('../composables/useTemplates.js')
+  await T.addTemplate('task', '油の交換'); await tick()
+  await click(menu().querySelector('.wi button'))
+  expect([title(), nameIn().value]).toEqual(['タスクを追加', '油の交換'])
 })
 it('一時保存と入力途中の続きから書ける。店が変われば閉じる', async () => {
   const { shopCode } = await import('../composables/storeShopCode.js'), { saveDraft, readDraft } = await import('../composables/workDraft.js')
   shopCode.value = 'SHOPAA'
   await mount(); saveDraft('kept', { name: '引き継ぎ', kind: 'event' }); vm.choose(); await tick()
-  expect(menu().querySelector('.draft').textContent).toBe('一時保存の続きから引き継ぎ')
-  await click(menu().querySelector('.draft'))
+  expect(menu().querySelector('[aria-label="続きから"] .wi').textContent).toBe('引き継ぎ一時保存')
+  await click(menu().querySelector('[aria-label="続きから"] button'))
   expect([title(), nameIn().value, readDraft('kept')]).toEqual(['予定を追加', '引き継ぎ', null])
   shopCode.value = 'SHOPBB'; await tick(); expect(sheet()).toBeNull()
 })

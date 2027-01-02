@@ -222,7 +222,7 @@ const evSub = (e: HomeEvent) => [e.time ? hmLabel(e.time) + (e.endTime ? `〜${h
 const { quickable, quickCheck, undoOf, undoCheck, clearUndo, checkOther, doneKeys } = useQuickCheck(r => emit('openItem', r))
 const own = useHomeOwn({ personal, groups, today: _nowDay, split: () => split.value, check: checkOther })
 const openRow = (r: TodayRow) => (r.src === 'shared' ? openId(r.id) : own.open(r))
-const startedSub = (r: HomeRow) => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return !t?.startedAt ? '' : isWaiting(t) ? waitWords(t) : '作業中' }   // 期限超過の行だけ
+const startedSub = (r: HomeRow) => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return !t?.startedAt ? '' : isWaiting(t) ? waitWords(t) : '進行中' }   // 期限超過の行だけ
 // 業務の1行（HomeTaskCard）に渡すもの
 const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: [startedSub(r), rowSub(r)].filter(Boolean).join(' ・ '), task: 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined })
 const openMenu = (id: string) => emit('openItem', { type: 'menu', id })
@@ -417,7 +417,7 @@ function openApp(r: HomeRow) {
         </div><!-- /.ht-list -->
     </section>
     <!-- 種類のボタン・カレンダー・追加（以前は右下に浮く＋。一覧に重なるので下へまとめた・User 2026-12-31） -->
-    <HomeDock :tiles="tiles" :picked="picked" :can-add="can('task.create') || !!personal?.ready" @pick="pick" @shown="dockNow = $event" @calendar="emit('openCalendar')" @add="addFromHome" />
+    <HomeDock :tiles="tiles" :picked="picked" :can-add="can('task.create') || !!personal?.ready" @pick="pick" @shown="dockNow = $event" @calendar="emit('openCalendar')" @works="emit('go', 'hub')" @add="addFromHome" />
     </div><!-- /.p1 -->
 
     <!-- 2枚目: メニュー（最近の記録はやめた・User 2026-12-04）。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->

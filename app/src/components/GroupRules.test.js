@@ -39,7 +39,7 @@ it('対象者を変えて保存し、終えられる。いない人は選んだ�
   await vi.waitFor(()=>expect(form()).toBeNull())
   if(!page()) await open()
   await tile('end')
-  btn('この繰り返しを終える').click()
+  btn('この繰り返しを終了する').click()
   await vi.waitFor(()=>expect(sent().at(-1)).toEqual({op:'end',id:'r',version:2,actor:'a'}))
   expect(askConfirm).toHaveBeenCalledOnce()
 })

@@ -41,7 +41,7 @@ function remove(s: Step) { if (can.value) _save(steps.value.filter(x => x.id !==
     </div>
     <form v-if="can && steps.length < STEPS_MAX && (steps.length || adding)" class="tst-add" @submit.prevent="add">
       <input ref="input" v-model="draft" type="text" maxlength="100" aria-label="サブタスク" placeholder="サブタスク" />
-      <button type="submit" :disabled="!draft.trim()" aria-label="サブタスクを足す"><LineIcon name="plus" /></button>
+      <button type="submit" :disabled="!draft.trim()" aria-label="サブタスクを追加"><LineIcon name="plus" /></button>
     </form>
   </div>
 </template>

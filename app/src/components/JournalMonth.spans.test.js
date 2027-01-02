@@ -92,11 +92,11 @@ describe('JournalMonth — 入りきらない線', () => {
     expect(more[0].dataset.more).toBe('2026-11-15')
     expect(more[0].textContent).toMatch(/^ほか\d件/)
     more[0].click(); await nextTick()
-    const items = [...host.querySelectorAll('.jm-mo-it')]
+    const items = [...document.querySelectorAll('.ws [data-span]')]
     expect(items.map(x => x.dataset.span)).toContain('A')
     items.find(x => x.dataset.span === 'A').click(); await nextTick()
     expect(spans).toEqual(['A'])
-    expect(host.querySelector('.jm-mo')).toBeNull()
+    expect(document.querySelector('.ws')).toBeNull()
   })
 
   it('4件までなら「ほか」は出さない', async () => {

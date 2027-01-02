@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * ホームの下に置く、業務の種類のボタン（UX-001・User 2027-01-01「閉じた帯だけにする」）。
- * 上の段: カレンダー・追加。その下: 5つを1列にした帯。押すか、左右になぞると種類が替わる（useDockGlide）。中身の無い種類は薄くて押せない。
+ * 上の段: カレンダー・業務管理・追加（どれもホームから1回で開く）。その下: 5つを1列にした帯。押すか、左右になぞると種類が替わる（useDockGlide）。中身の無い種類は薄くて押せない。
  * 広い画面では、一覧の上に大きいボタンを1列で置く
  */
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
@@ -12,7 +12,7 @@ import { DESKTOP_QUERY, useMediaQuery } from '../composables/useMediaQuery.js'
 import type { HomeKind, KindTile } from '../composables/useHomeKinds.js'
 
 const props = defineProps<{ tiles: readonly KindTile[], picked: HomeKind, canAdd: boolean }>()
-const emit = defineEmits<{ pick: [k: HomeKind], calendar: [], add: [], shown: [px: number] }>()
+const emit = defineEmits<{ pick: [k: HomeKind], calendar: [], works: [], add: [], shown: [px: number] }>()
 const root = ref<HTMLElement | null>(null), bar = ref<HTMLElement | null>(null)
 const wide = useMediaQuery(DESKTOP_QUERY)
 const { axis, on, click } = useDockGlide({ glide: { bar, to: i => { const t = props.tiles[i]; if (t) emit('pick', t.k) } }, off: () => wide.value })
@@ -35,6 +35,7 @@ onUnmounted(() => { seen?.disconnect(); const i = undoDocks.indexOf(own); if (i 
   <div ref="root" class="dk" v-on="on" @click.capture="click">
     <div class="dk-top">
       <button type="button" class="ht-fab cal" aria-label="カレンダーを開く" @click="emit('calendar')"><LineIcon name="calendar" size="20" />カレンダー</button>
+      <button type="button" class="ht-fab works" aria-label="業務管理を開く" @click="emit('works')"><LineIcon name="list-checks" size="20" />業務管理</button>
       <button v-if="canAdd" type="button" class="ht-fab add" aria-label="業務を追加" @click="emit('add')"><LineIcon name="plus" size="20" stroke="2.6" />追加</button>
     </div>
     <div ref="bar" :class="[wide ? 'dk-big' : 'dk-bar', { hold: axis === 'x' }]" role="group" aria-label="業務の種類">
@@ -53,12 +54,12 @@ button { font: inherit; border: 0; cursor: pointer; }
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .dk-top { display: flex; align-items: center; justify-content: space-between; height: 48px; }
 .ht-fab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14.5px; font-weight: 700; white-space: nowrap; }
-.ht-fab.cal { padding: 0 10px 0 4px; background: none; color: var(--icon); }
+.ht-fab:is(.cal, .works) { padding: 0 4px; background: none; color: var(--icon); }
 /* 見える高さは38px、押せる高さは44px */
-.ht-fab.add { position: relative; z-index: 0; margin-left: auto; padding: 0 16px 0 12px; background: none; color: var(--on-accent); transition: transform .1s; }
+.ht-fab.add { position: relative; z-index: 0; padding: 0 14px 0 10px; background: none; color: var(--on-accent); transition: transform .1s; }
 .ht-fab.add::before { content: ''; position: absolute; inset: 3px 0; z-index: -1; border-radius: 12px; background: var(--accent); box-shadow: 0 2px 0 #1f3872; transition: box-shadow .1s; }
 .ht-fab.add:active { transform: translateY(2px); } .ht-fab.add:active::before { box-shadow: none; }
-.ht-fab.cal:active { opacity: .6; }
+.ht-fab:is(.cal, .works):active { opacity: .6; }
 .dk-big { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .dk-big button { position: relative; display: grid; grid-template-columns: 1fr auto; align-content: space-between; min-height: 62px; box-sizing: border-box; padding: 6px 10px 6px 11px; border-radius: 14px; background: var(--surface); color: var(--text); text-align: left;
   box-shadow: 0 2px 0 #b9c8d6, 0 4px 10px rgba(18,48,58,.12); transition: transform .1s, box-shadow .1s, background-color .2s; }

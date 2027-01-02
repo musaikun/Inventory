@@ -5,7 +5,7 @@ import { expect } from '@playwright/test'
 export async function openStockTab(page) {
   // すでに在庫が開いていればそのまま（ホームのメニューは在庫の下に隠れている）
   if (!(await page.locator('section.sub[aria-label="品目・在庫"]').isVisible())) {
-    const other = page.locator('section.sub:visible .sub-back')
+    const other = page.locator('section.sub:visible :is(.sub-back, .wd-back)')
     if (await other.count()) await other.click()
     await page.locator('.ht-sc', { has: page.locator('b', { hasText: /^品目・在庫$/ }) }).click()
   }

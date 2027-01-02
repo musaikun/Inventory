@@ -33,14 +33,14 @@ const run = (op: string, done: string, ask?: Parameters<typeof askText>[0]) => a
 // 始めたら詳細を閉じる。ホームでは今日の一番上の「作業中」へ移る（User 2027-01-01）
 const working = computed(() => top.value && usable.value && !!props.task.startedAt && !props.task.doneAt && !props.task.progress)
 const waiting = computed(() => isWaiting(props.task))
-const startedBy = computed(() => waiting.value ? waitWords(props.task) : `${mine.value ? 'あなた' : props.task.assigneeName || '担当'}が作業中・${sinceWords(props.task.startedAt ?? '', Date.now())}`)
+const startedBy = computed(() => waiting.value ? waitWords(props.task) : `${mine.value ? 'あなた' : props.task.assigneeName || '担当'}が進行中・${sinceWords(props.task.startedAt ?? '', Date.now())}`)
 // 待ち: 何を待っているかを書くと待ちになり、消すと作業に戻る（User 2027-01-01）
 const canWait = computed(() => working.value && canProgress(props.task))
 async function toggleWait() {
   const { id } = props.task
   clearUndoBar()
   if (waiting.value) { updateProgress(id, { waitNote: null }); return }
-  const waitNote = await askText({ title: '待ちにする', body: '何を待っていますか。ホームの「作業中」に出ます。', placeholder: '例：業者の見積もり', maxLength: 60, ok: '待ちにする' })
+  const waitNote = await askText({ title: '待ちにする', body: '何を待っていますか。ホームの「進行中」に出ます。', placeholder: '例：業者の見積もり', maxLength: 60, ok: '待ちにする' })
   if (waitNote && taskById(id)?.startedAt) updateProgress(id, { waitNote })
 }
 const canStop = computed(() => working.value && mine.value && taskStop.value)
@@ -76,7 +76,7 @@ const close = () => run('close', '対応不要で終了しました', { title: '
   <div v-if="working" class="tf-now">
     <span>{{ startedBy }}</span>
     <div v-if="canWait || canStop">
-      <button v-if="canWait" type="button" :disabled="busy" @click="toggleWait">{{ waiting ? '作業に戻す' : '待ちにする' }}</button>
+      <button v-if="canWait" type="button" :disabled="busy" @click="toggleWait">{{ waiting ? '進行中に戻す' : '待ちにする' }}</button>
       <button v-if="canStop" type="button" :disabled="busy" @click="stop(() => task)">開始を取り消す</button>
     </div>
   </div>

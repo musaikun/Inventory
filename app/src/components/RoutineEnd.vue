@@ -32,15 +32,13 @@ function until() {
     </template>
     <template v-else-if="end">
       <p>{{ md(end) }}{{ end < today ? 'で終了しました' : 'の分まで出します' }}</p>
-      <button type="button" :disabled="busy" @click="save({ endDate: '' })">終了を取り消す</button>
+      <button type="button" class="l" :disabled="busy" @click="save({ endDate: '' })">終了を取り消す</button>
     </template>
-    <details v-else>
-      <summary><span>繰り返しを終了<small>この先は出しません。「終了済み」に移ります</small></span></summary>
-      <button type="button" :disabled="busy" @click="save({ endDate: today }, '今日を最後に終了しますか？', '過去の記録は残ります。')">今日を最後に終了</button>
-      <button type="button" :disabled="busy" @click="save({ endDate: day(-1) }, '今日から終了しますか？', 'まだ手を付けていない今日の分も出なくなります。過去の記録は残ります。')">今日から終了</button>
-      <label>終了日を指定<input v-model="last" type="date" :min="today" /></label>
-      <button type="button" :disabled="busy" @click="until">この日までで終了</button>
-    </details>
+    <template v-else>
+      <button type="button" class="l" :disabled="busy" @click="save({ endDate: today }, '今日を最後に終了しますか？', '過去の記録は残ります。')">今日を最後に終了する<small>明日から出しません</small></button>
+      <button type="button" class="l" :disabled="busy" @click="save({ endDate: day(-1) }, '今日から終了しますか？', 'まだ手を付けていない今日の分も出なくなります。過去の記録は残ります。')">今日から終了する<small>まだ手を付けていない今日の分も出しません</small></button>
+      <form @submit.prevent="until"><input v-model="last" type="date" :min="today" aria-label="最後の日" /><button type="submit" :disabled="busy">この日までで終了する</button></form>
+    </template>
     <p v-if="err" class="err" role="alert">{{ err }}</p>
   </div>
 </template>
@@ -51,10 +49,9 @@ function until() {
 .re-ck { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; }
 .re-ck input { width: 20px; height: 20px; }
 .re p { margin: 4px 0; }
-.re details label { display: grid; gap: 4px; margin: 4px 0; }
 .re input[type=date] { min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--border, #cad7db); border-radius: 10px; background: var(--surface, #fff); color: var(--text); font: inherit; font-size: 16px; }
-.re button { min-height: 44px; line-height: 44px; border: 0; padding: 0; background: none; color: #303130; font: inherit; font-weight: 700; line-height: 44px; text-align: left; cursor: pointer; }
-.re details button { display: block; }
+.re form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 10px 0; }
+.re form button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: #e6eef1; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .re .err { color: #a43a35; }
 .re button:disabled { opacity: .5; }
 </style>

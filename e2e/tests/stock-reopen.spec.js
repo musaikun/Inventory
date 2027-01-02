@@ -19,7 +19,7 @@ test('完了した棚卸を続きから再開し、同じ招待リンクのま�
   const toToday = page.locator('.ht-peek.up')
   if (await toToday.isVisible().catch(() => false)) { await toToday.click(); await page.waitForTimeout(600) }
   await page.locator('.ht-fab.cal').click()
-  await page.locator('.jm-c.today').click()
+  await page.locator('.jm-c.today').click({ position: { x: 20, y: 12 } })
   await page.getByText('棚卸 完了 ・ 1品目').click()
   await expect(page.getByText('1/1品目入力済み')).toBeVisible()
   await page.getByRole('button', { name: /続きから再開/ }).click()

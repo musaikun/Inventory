@@ -42,8 +42,8 @@ export async function finishWork(t: Task): Promise<boolean> {
 /** 済みを取り消す（理由は任意・済みの記録は消さず「取り消した」を足す・User 2026-12-07） */
 export async function undoDoneWork(t: Task): Promise<void> {
   const v = await askText({
-    title: '済みを取り消す', body: `「${t.text}」を${t.progress ? '進行中' : 'まだの業務'}に戻します。済みにした記録と取り消した記録は、変更の履歴に残ります。`,
-    placeholder: '理由（書かなくてもかまいません）', maxLength: 100, allowEmpty: true, ok: '取り消す',
+    title: '済みを戻しますか？', body: `「${t.text}」を${t.progress ? '進行中' : 'まだの業務'}に戻します。済みにした記録と取り消した記録は、変更の履歴に残ります。`,
+    placeholder: '理由（書かなくてもかまいません）', maxLength: 100, allowEmpty: true, ok: '済みを戻す',
   })
   if (v !== null && !undoDone(t.id, v)) void notify('この業務は取り消せません')
 }

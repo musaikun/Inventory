@@ -8,7 +8,7 @@ vi.mock('../utils/api.js', () => ({ HTTP_BASE: '', WS_BASE: '', ApiError: Error,
 const tick = async () => { for (let i = 0; i < 8; i++) await nextTick() }
 let app, host
 const mount = async (C, props) => { host = document.body.appendChild(document.createElement('div')); app = createApp({ render: () => h(C, props?.()) }); app.mount(host); await tick() }
-const btn = t => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === t)
+const btn = t => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t)
 beforeEach(() => { localStorage.clear(); localStorage.setItem('inventory_shop_code', 'SHOPAA'); sent.length = 0; vi.resetModules() })
 afterEach(() => { app?.unmount(); document.body.innerHTML = '' })
 
@@ -18,14 +18,15 @@ it('曜日を押すと今日からの休みとして送り、もう一度で外�
   const { localDateKey } = await import('../utils/localDate.js')
   const { default: C } = await import('./StoreClosed.vue')
   await mount(C)
-  expect(host.querySelector('details')).toBeNull()
+  expect(host.querySelector('.sc')).toBeNull()
   routinePlan.value = true; await tick()
+  host.querySelector('.sc').click(); await tick()   // 変えるのは上に開くページ
   btn('水').click(); await tick()
   expect(sent.at(-1)).toEqual(['/store/SHOPAA/checklists/closed', { week: [[localDateKey(), '3']], dates: [], baseUpdatedAt: null }])
-  expect(host.querySelector('summary').textContent).toContain('毎週 水')
+  expect(host.querySelector('.sc').textContent).toContain('毎週 水')
   btn('水').click(); await tick()
   expect(sent.at(-1)[1]).toMatchObject({ week: [[localDateKey(), '']], baseUpdatedAt: 't1' })
-  btn('この休みを足す').click(); await tick()
+  btn('臨時の休みを追加').click(); await tick()
   expect(sent.at(-1)[1].dates).toEqual([[localDateKey(), localDateKey()]])
 })
 it('「この日から」は明日以降で、始まる日より後から選ぶ', async () => {

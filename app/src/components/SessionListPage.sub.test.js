@@ -58,25 +58,25 @@ beforeEach(() => {
 afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; document.body.innerHTML = ''; vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('業務・品目・在庫の画面を閉じる', () => {
-  it('「‹ ホーム」で右へ消えてからホームに戻る（消えている間は leaving）', async () => {
+  it('「戻る」で右へ消えてからホームに戻る（消えている間は leaving）', async () => {
     await mountPage()
     await openCal()
-    const s = sub('業務')
-    expect(s.querySelector('header b').textContent).toBe('業務')
+    const s = sub('カレンダー')
+    expect(s.querySelector('.wp-kind').textContent).toBe('カレンダー')
     expect(s.classList.contains('leaving')).toBe(false)
-    await click(s.querySelector('.sub-back'))
-    expect(sub('業務')?.classList.contains('leaving')).toBe(true)
+    await click(s.querySelector('.wd-back'))
+    expect(sub('カレンダー')?.classList.contains('leaving')).toBe(true)
     await wait(260); await tick()
     expect(shown()).toEqual([])
     // もう一度開くと、消えるときの印は残っていない
     await openCal()
-    expect(sub('業務').classList.contains('leaving')).toBe(false)
+    expect(sub('カレンダー').classList.contains('leaving')).toBe(false)
   })
 
   it('消えている間にほかの画面を開いたら、ホームへは戻らない', async () => {
     await mountPage()
     await openCal()
-    await click(sub('業務').querySelector('.sub-back'))
+    await click(sub('カレンダー').querySelector('.wd-back'))
     await click(shortcut('品目・在庫'))
     await wait(260); await tick()
     expect(shown().map(x => x.getAttribute('aria-label'))).toEqual(['品目・在庫'])
@@ -117,7 +117,7 @@ describe('業務・品目・在庫の画面を閉じる', () => {
     await wait(260); await tick()
     expect(H.asks).toEqual([])
     await openCal()
-    await click(sub('業務').querySelector('.sub-back'))
+    await click(sub('カレンダー').querySelector('.wd-back'))
     expect(H.asks).toEqual([])
   })
 
@@ -125,7 +125,7 @@ describe('業務・品目・在庫の画面を閉じる', () => {
     await mountPage()
     expect(events.filter(e => e[0] === 'calendarShown')).toHaveLength(0)
     await openCal()
-    expect(shown().map(x => x.getAttribute('aria-label'))).toEqual(['業務'])
+    expect(shown().map(x => x.getAttribute('aria-label'))).toEqual(['カレンダー'])
     expect(events.filter(e => e[0] === 'calendarShown')).toHaveLength(1)
   })
 })
@@ -135,7 +135,7 @@ describe('途中の棚卸・発注の品目の数（業務の今日）', () => {
     H.sessionList = [STOCK, ORDER]
     await mountPage()
     await openCal()
-    const t = sub('業務').textContent
+    const t = sub('カレンダー').textContent
     expect(t).toContain('12品目')
     expect(t).toContain('3品目')
   })
@@ -143,29 +143,29 @@ describe('途中の棚卸・発注の品目の数（業務の今日）', () => {
     H.sessionList = [STOCK]
     await mountPage({ liveSessionId: 's1', liveItemCount: 40 })
     await openCal()
-    expect(sub('業務').textContent).toContain('40品目')
+    expect(sub('カレンダー').textContent).toContain('40品目')
     app.unmount(); host.remove(); app = null
     await mountPage({ liveSessionId: 's1', liveItemCount: 0 })
     await openCal()
-    expect(sub('業務').textContent).toContain('12品目')
+    expect(sub('カレンダー').textContent).toContain('12品目')
     app.unmount(); host.remove(); app = null
     await mountPage({ liveSessionId: 'other', liveItemCount: 40 })
     await openCal()
-    expect(sub('業務').textContent).toContain('12品目')
+    expect(sub('カレンダー').textContent).toContain('12品目')
   })
   it('ルームが開いていて同じ棚卸なら、ルームの数', async () => {
     H.sessionList = [STOCK]
     H.rooms.stock = { isActive: true, sessionId: 's1', itemCount: 25, participants: [] }
     await mountPage()
     await openCal()
-    expect(sub('業務').textContent).toContain('25品目')
+    expect(sub('カレンダー').textContent).toContain('25品目')
   })
   it('ルームが閉じている・別の棚卸・数が0なら、一覧の数', async () => {
     for (const room of [{ isActive: false, sessionId: 's1', itemCount: 25 }, { isActive: true, sessionId: 'x', itemCount: 25 }, { isActive: true, sessionId: 's1', itemCount: 0 }]) {
       H.sessionList = [STOCK]; H.rooms.stock = room
       await mountPage()
       await openCal()
-      expect(sub('業務').textContent, JSON.stringify(room)).toContain('12品目')
+      expect(sub('カレンダー').textContent, JSON.stringify(room)).toContain('12品目')
       app.unmount(); host.remove(); app = null
     }
   })

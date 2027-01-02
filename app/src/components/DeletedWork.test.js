@@ -23,11 +23,11 @@ it('消した日ごとに、戻せるものは元に戻す', async () => {
   ]
   host = document.createElement('div'); document.body.appendChild(host)
   app = createApp(DeletedWork); app.mount(host)
-  expect([...host.querySelectorAll('.hh-day')].map(d => d.querySelectorAll('.hh-gone').length)).toEqual([2, 1])
-  expect([...host.querySelectorAll('.hh-gone')].map(r => [r.dataset.id, r.querySelector('small').textContent, !!r.querySelector('.hh-undo')])).toEqual([
-    ['t1', '12/10の業務 ・ 削除 9:05', true], ['t2', '削除 8:00', true], ['t3', '12/9の業務 ・ 削除 18:00', false],
+  expect([...host.querySelectorAll('.wp-sec')].map(d => d.querySelectorAll('.wi').length)).toEqual([2, 1])
+  expect([...host.querySelectorAll('.wi')].map(r => [r.dataset.id, r.querySelector('small').textContent, !!r.querySelector('.wi-a')])).toEqual([
+    ['t1', 'タスク ・ 12/10の分 ・ 9:05に削除', true], ['t2', 'いつか ・ 8:00に削除', true], ['t3', 'タスク ・ 12/9の分 ・ 18:00に削除', false],
   ])
-  host.querySelector('[data-id="t1"] .hh-undo').click(); await new Promise(r => setTimeout(r)); await nextTick()
+  host.querySelector('[data-id="t1"] .wi-a').click(); await new Promise(r => setTimeout(r)); await nextTick()
   expect(H.restored).toEqual(['t1'])
   expect(host.querySelector('.toast').textContent).toBe('「発注書を出す」を元に戻しました')
 })

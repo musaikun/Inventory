@@ -70,7 +70,7 @@ const shortcut = label => [...host.querySelectorAll('.ht-grid .ht-sc')].find(b =
 // 下のタブはやめた（User決定 2026-11-28）。業務・在庫はメニューから重ねて開き、「‹ ホーム」で戻る
 const sub = name => [...host.querySelectorAll('section.sub')].find(x => x.getAttribute('aria-label') === name && x.style.display !== 'none') ?? null
 const openSub = name => click(name === '業務' ? host.querySelector('.ht-fab.cal[aria-label="カレンダーを開く"]') : shortcut(name))
-const backHome = () => click([...host.querySelectorAll('section.sub')].find(x => x.style.display !== 'none').querySelector('.sub-back'))
+const backHome = () => click([...host.querySelectorAll('section.sub')].find(x => x.style.display !== 'none').querySelector('.sub-back, .wd-back'))
 async function backHomeDone() { await backHome(); await new Promise(r => setTimeout(r, 260)); for (let i = 0; i < 4; i++) await nextTick() }
 
 // 初回の読み込み（変換）だけで5秒を超えることがあるので、先頭のテストの時間に入れない
@@ -139,7 +139,7 @@ describe('ホームの骨組み', () => {
     expect(head()).toBe('0 / 2 済み')
     expect(left()).toContain('元栓')
     await click(btn(box, 'すべての繰り返しの実施記録'))
-    await vi.waitFor(() => expect(document.querySelector('.wp select')?.value).toBe('table'))
+    await vi.waitFor(() => expect(document.querySelector('.wp [data-k=table]')?.getAttribute('aria-pressed')).toBe('true'))
     shopCode.value = ''
   }, 15000)
 
@@ -416,7 +416,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(host.querySelector('.ht-bh-go, .ht-bh-all'), '一覧・カレンダーのリンクは無い').toBeNull()
     expect(host.querySelector('.ht-fab.add[aria-label="業務を追加"]')).not.toBeNull()
     await click(host.querySelector(`.ht-card[data-key="${t.id}"] .ht-nm`))
-    expect(sub('業務'), '業務の一覧は通らない').toBeNull()
+    expect(sub('カレンダー'), '業務の一覧は通らない').toBeNull()
     const td = document.body.querySelector('.wp')
     expect(td, 'その業務の詳細').not.toBeNull()
     expect(td.textContent).toContain('揚げ油の交換')
@@ -530,9 +530,9 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     await click(btn(wh, '完了履歴'))
     expect(wh.querySelector('.dh')).not.toBeNull()
     await click(btn(wh, '削除済み'))
-    const row = wh.querySelector(`.hh-gone[data-id="${t.id}"]`)
+    const row = wh.querySelector(`.wi[data-id="${t.id}"]`)
     expect(row.textContent).toContain('ゴミ出し')
-    expect(row.querySelector('.ktag.task')).not.toBeNull()
+    expect(row.textContent).toContain('タスク')
     await click(btn(row, '元に戻す'))
     expect(T.aliveTasks.value.some(x => x.id === t.id)).toBe(true)
     await click(wh.querySelector('.wd-back'))
@@ -564,10 +564,10 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(tiles()).toEqual(['0期限超過', '1今日', '0繰り返し', '0これから', '0いつか'])
     const shown = () => [...today.querySelectorAll('[data-kind]')].filter(e => e.style.display !== 'none').map(e => e.dataset.kind)
     expect(shown()).toEqual(['today'])
-    expect(today.querySelector('.hw').textContent, '何日も続く業務は、今日の一番上の「作業中」').toContain('製氷機の修理')
+    expect(today.querySelector('.hw').textContent, '何日も続く業務は、今日の一番上の「進行中」').toContain('製氷機の修理')
     expect(today.querySelector(`.ht-card[data-key="${a.id}"] .ht-nm`).textContent).toContain('野菜の検品')
   })
-  it('作業中の業務も ○ で済みにできる。サブタスクが残っていれば確かめる（User 2026-12-07）', async () => {
+  it('進行中の業務も ○ で済みにできる。サブタスクが残っていれば確かめる（User 2026-12-07）', async () => {
     const T = await import('../composables/useTasks.js')
     const C = await import('../composables/askConfirm.js')
     const { localDateKey } = await import('../utils/localDate.js')
@@ -584,9 +584,9 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(T.taskById(p.id).doneAt).toBeTruthy()
     expect(host.querySelector('.hw')).toBeNull()
     await click(btn(host, '元に戻す'))
-    expect(T.taskById(p.id).doneAt, '元に戻すで作業中へ').toBeFalsy()
+    expect(T.taskById(p.id).doneAt, '元に戻すで進行中へ').toBeFalsy()
   })
-  it('始めた業務は、先の日の分も今日の「作業中」へ移り、これからには残らない（User 2027-01-01）', async () => {
+  it('始めた業務は、先の日の分も今日の「進行中」へ移り、これからには残らない（User 2027-01-01）', async () => {
     const T = await import('../composables/useTasks.js')
     const { localDateKey } = await import('../utils/localDate.js')
     const d = new Date(); d.setDate(d.getDate() + 3)
@@ -595,7 +595,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     const num = k => host.querySelector(`.dk-bar [data-k=${k}] b`).textContent
     expect([host.querySelector('.hw'), num('today'), num('future')]).toEqual([null, '0', '1'])
     T.taskById(t.id).startedAt = new Date().toISOString(); await tick()
-    expect(host.querySelector('.hw').textContent).toMatch(/^作業中 1冷蔵ケースの点検.*たった今から予定/)
+    expect(host.querySelector('.hw').textContent).toMatch(/^進行中 1冷蔵ケースの点検.*たった今から予定/)
     expect([num('today'), num('future'), host.querySelectorAll(`.ht-card[data-key="${t.id}"]`).length]).toEqual(['1', '0', 1])
   })
   it('今日のタスクも、サブタスクが残っていれば ○ で確かめる（UX-001）', async () => {
@@ -625,7 +625,7 @@ describe('トップ（ホーム）とやること（User決定 2026-10-07）', (
     expect(today.querySelector('.ht-box.past').textContent).toContain('製氷機のフィルター交換')
     expect(today.querySelector('.ht-box.td').textContent).not.toContain('製氷機のフィルター交換')
     await click(host.querySelector('.ht-fab.cal'))
-    expect(sub('業務')).not.toBeNull()
+    expect(sub('カレンダー')).not.toBeNull()
     await backHomeDone()
     // メニュー: 業務・在庫（以前の下のタブ）を先頭に。レポート・設定もここから（User決定 2026-11-27・11-28）
     const sc = [...host.querySelectorAll('.ht-sc')]

@@ -59,7 +59,7 @@ const tiles = computed((): DockTile[] => {
   return [
     ...(fav.value ? [{ k: 'use', label: 'これで登録', icon: 'plus', run: x && can('task.create') ? () => emit('add', { template: x }) : undefined }] : []),
     { k: 'edit', label: '編集', icon: 'pencil', run: mine ? edit : undefined },
-    { k: 'drop', label: fav.value ? '外す' : '削除', icon: fav.value ? 'star' : 'trash', run: mine ? drop : undefined },
+    { k: 'drop', label: fav.value ? 'お気に入りから外す' : '削除する', icon: fav.value ? 'star' : 'trash', run: mine ? drop : undefined },
   ]
 })
 </script>

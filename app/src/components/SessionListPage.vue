@@ -321,7 +321,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
       />
     </div>
 
-    <!-- ── 在庫・業務: ホームの上に重なる画面。戻るは「‹ ホーム」・端末の戻る（右へ引いて戻るはやめた・User決定 2026-12-04）── -->
+    <!-- ── 在庫・業務: ホームの上に重なる画面。戻るは左上の「‹ ホーム」（カレンダーは下の帯の「戻る」）・端末の戻る（右へ引いて戻るはやめた・User決定 2026-12-04）── -->
     <HomeSub v-show="!loading && tab === 'sessions'" title="品目・在庫" :leaving="leavingSub === 'sessions'" @back="closeSub">
       <StockPage
         ref="stockRef"
@@ -339,7 +339,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
     </HomeSub>
 
     <!-- 業務（やること・予定・記録。以前の日誌・カレンダー） -->
-    <HomeSub v-if="!loading && tab === 'calendar'" title="業務" :leaving="leavingSub === 'calendar'" @back="closeSub">
+    <HomeSub v-if="!loading && tab === 'calendar'" title="カレンダー" bare :leaving="leavingSub === 'calendar'">
       <JournalPage
         :active-session="activeSession"
         :active-order-session="activeOrderSession"
@@ -349,6 +349,7 @@ watch(loading, v => { if (!v) nextTick(() => restoreLayers()) }, { immediate: tr
         @open-upgrade="emit('openUpgrade')"
         @resume="resume"
         @receive-order="receiveOrder"
+        @close="closeSub"
       />
     </HomeSub>
 

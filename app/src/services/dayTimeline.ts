@@ -51,16 +51,14 @@ const _waiting = (t: TlTask): string => (t.progress === 'waiting' ? `待ち${t.w
 
 /** やること: 前の日から残っている・持ち越し・進行中・その日のもの */
 function _taskRows(d: Day, { late, carry, progress, tasks }: { late: readonly TlTask[], carry: readonly TlTask[], progress: readonly TlTask[], tasks: readonly TlTask[] }): TlRow[] {
-  // 札は短く: 今日のものは「本日」、ほかの日のものは「予定」（User決定 2026-11-11）。期限切れ・持ち越しは今日だけに出るので「本日」
-  const _tk = (t: TlTask): string => (t.date === d.today ? '本日' : '予定')
   const ref = (t: TlTask): TlRef => ({ type: 'task', task: t })
   return [
-    ...late.map(t => ({ key: t.id, time: '', kind: '本日', title: t.text, sub: [`${_md(t.date)}から`, _who(t)].filter(Boolean).join(' ・ '), state: 'missed', note: t.note || '', ref: ref(t) })),
-    ...carry.map(t => ({ key: t.id, time: '', kind: '本日', title: t.text, sub: [_until(t), _who(t)].filter(Boolean).join(' ・ '), state: 'todo', note: t.note || '', ref: ref(t) })),
+    ...late.map(t => ({ key: t.id, time: '', kind: 'タスク', title: t.text, sub: [`${_md(t.date)}から`, _who(t)].filter(Boolean).join(' ・ '), state: 'missed', note: t.note || '', ref: ref(t) })),
+    ...carry.map(t => ({ key: t.id, time: '', kind: 'タスク', title: t.text, sub: [_until(t), _who(t)].filter(Boolean).join(' ・ '), state: 'todo', note: t.note || '', ref: ref(t) })),
     ...progress.map(t => ({ key: t.id, time: '', kind: '進行中', title: t.text, sub: _sub(_waiting(t), t.lastNote?.body || '', _who(t)), state: 'live', ref: { type: 'progress', task: t } satisfies TlRef })),
     ...tasks.map(t => {
       const sub = t.doneAt ? [t.doneBy, _hm(t.doneAt)].filter(Boolean).join(' ') : _sub(_until(t), _who(t))
-      return { key: t.id, time: t.dueTime || '', kind: _tk(t), title: t.text, sub, state: !t.doneAt && d.past && (t.deadline ?? '') >= d.today ? 'todo' : _dayState(d, t.doneAt), note: t.note || '', ref: ref(t) }
+      return { key: t.id, time: t.dueTime || '', kind: 'タスク', title: t.text, sub, state: !t.doneAt && d.past && (t.deadline ?? '') >= d.today ? 'todo' : _dayState(d, t.doneAt), note: t.note || '', ref: ref(t) }
     }),
   ]
 }
@@ -135,7 +133,7 @@ function _eventRows(d: Day, events: readonly TlTask[]): TlRow[] {
   return events.map(t => {
     const range = t.deadline && t.date && t.deadline > t.date ? `${_md(t.date)}〜${_md(t.deadline)}` : ''
     const time = t.dueTime ? `${_noZero(t.dueTime)}${t.endTime ? `〜${_noZero(t.endTime)}` : ''}` : ''
-    return { key: t.id, time: t.dueTime && t.date === d.date ? t.dueTime : '', kind: 'イベント', title: t.text, sub: _sub(range, time), state: 'info', event: true, note: t.note || '', ref: { type: 'task', task: t } satisfies TlRef }
+    return { key: t.id, time: t.dueTime && t.date === d.date ? t.dueTime : '', kind: '予定', title: t.text, sub: _sub(range, time), state: 'info', event: true, note: t.note || '', ref: { type: 'task', task: t } satisfies TlRef }
   })
 }
 
@@ -179,7 +177,7 @@ export function buildDayTimeline({ date, today, tasks = [], late = [], carry = [
     ..._recordRows(d, records, spans),
     ..._liveRows(live),
     ..._eventRows(d, events),
-    ...someday.map(t => ({ key: t.id, time: '', kind: '日付なし', title: t.text, sub: _who(t), state: 'todo', someday: true, ref: { type: 'task', task: t } satisfies TlRef })),
+    ...someday.map(t => ({ key: t.id, time: '', kind: 'いつか', title: t.text, sub: _who(t), state: 'todo', someday: true, ref: { type: 'task', task: t } satisfies TlRef })),
     ...(note ? [{ key: 'note', time: '', kind: 'メモ', title: note, sub: '', state: 'info', ref: { type: 'note' } satisfies TlRef }] : []),
   ]
   const allDay = out.filter(x => !x.time)

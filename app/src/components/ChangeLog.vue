@@ -140,14 +140,13 @@ watch(() => [props.target, props.ids.join(','), marks.value], () => { rows.value
 .cl-h { min-height: 44px; background: none; border: 0; padding: 0; font: inherit; font-size: 14px; color: var(--text-muted); cursor: pointer; }
 .cl-marks { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .cl-marks input { width: 20px; height: 20px; accent-color: var(--accent); }
-.cl-note { font-size: 13px; color: var(--text-muted); margin: 6px 0; }
+.cl-note { font-size: 14px; color: #3f5a62; margin: 6px 0; }
 .cl-list { list-style: none; margin: 0; padding: 0; }
-.cl-row { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.cl-row { padding: 8px 0; border-bottom: 1px solid #cfdde2; font-size: 14px; }
 .cl-top { display: flex; gap: 8px; align-items: baseline; }
-.cl-when { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.cl-when { color: #3f5a62; font-variant-numeric: tabular-nums; }
 .cl-name { margin-top: 2px; }
-.cl-line { color: var(--text-muted); margin-top: 2px; word-break: break-all; }
-.cl-undo { min-height: 44px; margin-top: 4px; background: none; border: 1px solid var(--border); border-radius: 8px; padding: 3px 12px; font: inherit; font-size: 13px; color: var(--primary, #2f3130); cursor: pointer; }
-.cl-done { margin: 4px 0 0; font-size: 12px; color: #166534; }
-.cl-more { min-height: 44px; margin-top: 8px; background: none; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; }
+.cl-line { color: #3f5a62; margin-top: 2px; word-break: break-all; }
+.cl-undo, .cl-more { min-height: 44px; padding: 0; border: 0; background: none; color: var(--icon); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.cl-done { margin: 4px 0 0; font-size: 13px; color: #166534; }
 </style>

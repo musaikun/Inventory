@@ -108,7 +108,7 @@ describe('再読込しても同じページに留まる', () => {
 
     await reload()
     expect(view()).toBe('sessions')
-    expect(viewName()).toBe('業務')
+    expect(viewName()).toBe('カレンダー')
     expect(host.querySelector('.jp .jm')).not.toBeNull()
   }, 20000)
 
@@ -123,12 +123,12 @@ describe('再読込しても同じページに留まる', () => {
 
     await reload()
     for (let i = 0; i < 40 && !host.querySelector('.jp-main.list'); i++) { await flush(); await new Promise(r => setTimeout(r, 20)) }   // 業務 → その日 と順に開き直す
-    expect(viewName()).toBe('業務')
+    expect(viewName()).toBe('カレンダー')
     expect(host.querySelector('.jp-main.list')).not.toBeNull()
 
-    await click(host.querySelector('.dt-back'))
+    await click(host.querySelector('.jp .wd-back'))
     expect(host.querySelector('.jp-main.cal')).not.toBeNull()
-    expect(viewName()).toBe('業務')
+    expect(viewName()).toBe('カレンダー')
   }, 20000)
 
   it('設定（データ管理）も再読み込みで開いたまま', async () => {

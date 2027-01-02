@@ -26,11 +26,14 @@ afterEach(() => { app?.unmount(); host?.remove(); document.body.innerHTML = '' }
 describe('業務管理', () => {
   it('稼働中・停止中・終了済みに分け、名前で探せる', async () => {
     await mount()
-    expect([...document.querySelectorAll('.wh-seg button')].map(b => b.textContent)).toEqual(['稼働中 2', '停止中 1', '終了済み 1'])
+    expect([...document.querySelectorAll('[aria-label="状態"] button')].map(b => b.textContent)).toEqual(['稼働中 2', '停止中 1', '終了済み 0'])
     expect(names()).toEqual(['開店チェック', '棚の掃除'])
     const q = document.querySelector('.wh-q'); q.value = '掃除'; q.dispatchEvent(new Event('input')); await tick()
     expect(names()).toEqual(['棚の掃除'])
     await click(btn('終了済み'))
+    expect(names()).toEqual([])
+    // 1回だけのチェック表は「チェック表」に並べる
+    await click([...document.querySelectorAll('.wd-g button')][2])
     expect(names()).toEqual(['大掃除'])
   })
   it('帯の6つで一覧を切り替える。行を押すと詳細へ、戻るで閉じる', async () => {
@@ -47,11 +50,10 @@ describe('業務管理', () => {
     await click(btn('戻る'))
     expect(ev.at(-1)).toEqual(['close'])
   })
-  it('履歴で「繰り返しの実施」を選ぶと、4週間の表から1つのカレンダーへ', async () => {
+  it('履歴で「繰り返しの実施」を選ぶと、1か月の表から1つのカレンダーへ', async () => {
     await mount({ initialTab: 'done' })
-    const s = document.querySelector('[aria-label="履歴の種類"]')
-    s.value = 'table'; s.dispatchEvent(new Event('change')); await tick()
-    expect(document.querySelector('.rtr-sq').children).toHaveLength(28)
+    await click(document.querySelector('[aria-label="履歴の種類"] [data-k=table]'))
+    expect(document.querySelector('.rtr-sq').children).toHaveLength(30)
     await click(document.querySelector('[aria-label="開店チェックの記録"]'))
     expect(ev).toEqual([{ type: 'records', id: 'c1' }])
   })
@@ -78,10 +80,10 @@ describe('業務管理', () => {
     const C = await import('../composables/useChecklists.js')
     api.apiFetch.mockImplementation(async (p, o) => (o?.method === 'POST' ? { ok: true, checklist: JSON.parse(o.body) } : {}))
     await C.removeChecklist('c1'); await tick()
-    expect(document.querySelector('.hh-gone').textContent).toContain('繰り返し')
+    expect(document.querySelector('.wi:has(.wi-a)').textContent).toContain('繰り返し')
     expect(C.checklists.value.some(c => c.id === 'c1')).toBe(false)
     await click(btn('元に戻す'))
     await vi.waitFor(() => expect(C.checklists.value.some(c => c.id === 'c1')).toBe(true))
-    expect(document.querySelector('.hh-gone')).toBeNull()
+    expect(document.querySelector('.wi:has(.wi-a)')).toBeNull()
   })
 })

@@ -43,4 +43,4 @@ export async function dayCell(label, k) {
 export const pickDay = async (label, k) => click(await dayCell(label, k))
 /** サブタスク・チェック表の項目 */
 export const itemTexts = () => [...sheet().querySelectorAll('.ie-r input')].map(e => e.value)
-export async function addItem(text) { await type(sheet().querySelector('.ie-a input'), text); await click(btn('足す', sheet())) }
+export async function addItem(text) { await type(sheet().querySelector('.ie-a input'), text); await click(btn('追加', sheet().querySelector('.ie-a'))) }

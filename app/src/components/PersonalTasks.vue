@@ -44,11 +44,11 @@ async function toggle(t:PersonalItem) {
   return !!await save({op:'mark',on:on(t),done:!done(t)},t)
 }
 async function remove(t:PersonalItem) {
-  if(await askConfirm({title:'個人タスクを削除',body:'このタスクと実施記録・添付を削除します。',ok:'削除',danger:true}) &&
+  if(await askConfirm({title:`「${t.text}」を削除しますか？`,body:'実施記録・添付を削除します。',ok:'削除する',danger:true}) &&
     editing.value?.id===t.id && await save({op:'remove'},t)) close()
 }
 async function copy(t:PersonalItem) {
-  if(!await askConfirm({title:'共有タスクとして作成',body:'名前と日付だけを登録画面にコピーします。元のタスクと実施記録は自分のみに残ります。',ok:'登録画面へ'})) return
+  if(!await askConfirm({title:'共有の業務にコピーしますか？',body:'名前と日付だけを登録画面にコピーします。元のタスクと実施記録は自分のみに残ります。',ok:'登録画面へ'})) return
   if(editing.value?.id!==t.id || !can('task.create')) return
   close()
   emit('copy',{name:t.text,day:t.day>today.value?t.day:today.value})

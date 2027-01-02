@@ -80,12 +80,12 @@ it('始めると閉じてホームへ移し、始めたあとは誰がいつか�
   expect([undoBar.value.text, !!undoBar.value.back]).toEqual(['作業を開始しました', true])
   a.app.unmount()
   const b = show({ startedAt: new Date(Date.now() - 30 * 60_000).toISOString() }, 'top')
-  expect(b.root.textContent).toContain('あなたが作業中・30分前から')
+  expect(b.root.textContent).toContain('あなたが進行中・30分前から')
   b.press('開始を取り消す'); await vi.waitFor(() => expect(body()).toMatchObject({ assignmentAction: 'stop' }))
   taskStop.value = false; await nextTick(); expect(b.names()).toEqual(['待ちにする'])
   b.app.unmount()
   const c = show({ startedAt: new Date().toISOString(), assigneeId: 'y', assigneeName: '佐藤' }, 'top')
-  expect(c.root.textContent).toContain('佐藤が作業中'); c.app.unmount()
+  expect(c.root.textContent).toContain('佐藤が進行中'); c.app.unmount()
 })
 
 it('始めた業務は、何を待っているかを書くと待ちになり、同じ場所のボタンで作業に戻せる', async () => {
@@ -97,7 +97,7 @@ it('始めた業務は、何を待っているかを書くと待ちになり、�
   await vi.waitFor(() => expect(updateProgress).toHaveBeenCalledWith('t', { waitNote: '業者の見積もり' }))
   a.task.waitNote = '業者の見積もり'; await nextTick()
   expect(a.root.textContent).toContain('待ち 業者の見積もり')
-  a.press('作業に戻す'); expect(updateProgress).toHaveBeenLastCalledWith('t', { waitNote: null }); a.app.unmount()
+  a.press('進行中に戻す'); expect(updateProgress).toHaveBeenLastCalledWith('t', { waitNote: null }); a.app.unmount()
   const c = show({ startedAt: 's', assigneeId: 'y' }, 'top')
   expect(c.names(), '担当でも直せる人でもなければ出さない').toEqual([]); c.app.unmount()
 })

@@ -5,9 +5,9 @@ import type { LoadState } from '../composables/useHomeLoad.js'
  * 1か月までは端末にある分で出し、3か月・1年はサーバーから取り寄せる（端末の一覧には足さない）。
  * 行を押すと、どの業務も詳細が開く（済みを戻す・再対応は、詳細の帯から）。繰り返しは「繰り返しの実施」へ。
  */
-import KindTag from './KindTag.vue'
+import SegPick from './SegPick.vue'
+import WorkItems, { type WorkItem } from './WorkItems.vue'
 import { ref, computed, watch } from 'vue'
-import LineIcon from './LineIcon.vue'
 import { aliveTasks, type Task } from '../composables/useTasks.js'
 import { isTask } from '../composables/taskShape.js'
 import { reworkWord } from '../composables/taskUndo.js'
@@ -20,7 +20,8 @@ import { PERIODS, KIND_LABEL, CATEGORY_LABEL, doneItems, filterDone, groupByDay,
 withDefaults(defineProps<{ load?: LoadState }>(), { load: 'ok' })
 const emit = defineEmits<{ open: [task: Task] }>()
 
-const days = ref(30)
+const period = ref('30'), days = computed(() => Number(period.value))
+const OPTIONS = PERIODS.map(p => ({ k: String(p.days), label: p.label }))
 const kind = ref(''), category = ref(''), who = ref(''), late = ref(''), q = ref('')
 
 // 端末にあるのは直近120日ほど。それより前を見るときだけ取り寄せる
@@ -71,118 +72,70 @@ function dayLabel(k: string) {
 }
 const hm = (iso: string | null | undefined) => { if (!iso) return ''; const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` }
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
-function sub(t: Row) {
-  const k = kindOf(t)
-  const span = k === 'progress' ? `${md(t.date)}〜${'deadline' in t && t.deadline ? ` 締め切り${md(t.deadline)}` : ' 締め切り未定'}` : ''
-  return [whoDid(t) || 'だれか', hm(t.doneAt), span].filter(Boolean).join(' ・ ')
-}
-function tagOf(t: Row) {
+function lateWord(t: Row) {
   const l = lateness(t)
-  if (!l) return null
-  return l.late ? { cls: 'late', text: l.days > 0 ? `${l.days}日遅れ` : '時刻より遅れ' } : { cls: 'ok', text: '期限内' }
+  return !l?.late ? '' : l.days > 0 ? `${l.days}日遅れ` : '時刻より遅れ'
 }
+/** 1行: 種類 ・ 済ませた人 ・ 時刻 ・ 分類 ・ 期間。全員完了は中身がここに出ているものだけなので開かない */
+function item(t: Row): WorkItem {
+  const k = kindOf(t), own = !isTeam(t)
+  const span = k === 'progress' ? `${md(t.date)}〜${own && t.deadline ? ` 期限 ${md(t.deadline)}` : ''}` : ''
+  return {
+    id: t.id, text: t.text, go: own, warn: lateWord(t), note: own && t.note ? t.note : undefined,
+    sub: [k === 'task' ? '' : KIND_LABEL[k], whoDid(t) || 'だれか', hm(t.doneAt), own && t.category ? CATEGORY_LABEL[t.category] : '', span, own && t.reopenCount ? '再完了' : '', own ? reworkWord(t) : ''].filter(Boolean).join(' ・ '),
+  }
+}
+function pick(id: string) { const t = shown.value.find(x => x.id === id); if (t && !isTeam(t)) emit('open', t) }
 </script>
 
 <template>
   <div class="dh">
-      <div class="dh-f">
-        <div class="dh-seg" role="tablist" aria-label="期間">
-          <button v-for="p in PERIODS" :key="p.days" type="button" role="tab" :aria-selected="days === p.days" :class="{ on: days === p.days }" @click="days = p.days">{{ p.label }}</button>
-        </div>
-        <input v-model="q" class="dh-q" type="search" placeholder="名前・メモで探す" aria-label="名前・メモで探す" />
-        <div class="dh-chips">
-          <select v-model="kind" aria-label="種類" :class="{ on: kind }">
-            <option value="">種類</option>
-            <option v-for="(l, k) in KIND_LABEL" :key="k" :value="k">{{ l }}</option>
-          </select>
-          <select v-if="categories.length > 1" v-model="category" aria-label="分類" :class="{ on: category }">
-            <option value="">分類</option>
-            <option v-for="c in categories" :key="c" :value="c">{{ c === 'none' ? '分類なし' : CATEGORY_LABEL[c] }}</option>
-          </select>
-          <select v-if="people.length > 1" v-model="who" aria-label="済ませた人" :class="{ on: who }">
-            <option value="">人</option>
-            <option v-for="n in people" :key="n" :value="n">{{ n }}</option>
-          </select>
-          <select v-model="late" aria-label="期限" :class="{ on: late }">
-            <option value="">期限</option>
-            <option value="ok">期限内</option>
-            <option value="late">遅れ</option>
-          </select>
-          <button v-if="filtered" type="button" class="dh-clear" @click="clearFilters">戻す</button>
-        </div>
-        <p v-if="load === 'ok' || sum.total" class="dh-sum" aria-live="polite">
-          <b>{{ sum.total }}</b>件<template v-if="sum.late"> ・ 遅れ <b class="late">{{ sum.late }}</b>件</template>
-          <span v-for="(l, k) in KIND_LABEL" v-show="sum.byKind[k]" :key="k"> ・ {{ l }} {{ sum.byKind[k] }}</span>
-        </p>
-        <p v-if="loading" class="dh-note">前の記録を取り寄せています…</p>
-        <p v-else-if="loadErr" class="dh-note warn" role="status">{{ loadErr }}</p>
-      </div>
-
-      <div class="dh-list">
-        <section v-for="g in groups" :key="g.day" class="dh-day">
-          <h3>{{ dayLabel(g.day) }}<small>{{ g.items.length }}件</small></h3>
-          <div class="sheet-rows">
-            <div v-for="t in g.items" :key="t.id" class="dh-it" :data-id="t.id">
-              <div v-if="isTeam(t)" class="dh-main">
-                <span class="dh-ck" aria-hidden="true"><LineIcon name="check" /></span>
-                <span class="dh-tx"><b>{{ t.text }}</b><small>{{ sub(t) }}</small></span>
-                <span class="dh-tags"><KindTag kind="group" /><em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em></span>
-              </div>
-              <template v-else>
-                <button type="button" class="dh-main tap" @click="emit('open', t)">
-                  <span class="dh-ck" aria-hidden="true"><LineIcon name="check" /></span>
-                  <span class="dh-tx">
-                    <b>{{ t.text }}</b><small v-if="t.reopenCount">再完了</small><small v-if="reworkWord(t)">{{ reworkWord(t) }}</small>
-                    <small>{{ sub(t) }}</small>
-                    <small v-if="t.note" class="dh-memo">{{ t.note }}</small>
-                  </span>
-                  <span class="dh-tags">
-                    <KindTag :kind="kindOf(t) === 'task' ? 'task' : kindOf(t)" :label="KIND_LABEL[kindOf(t)]" />
-                    <em v-if="t.category" class="c">{{ CATEGORY_LABEL[t.category] }}</em>
-                    <em v-if="tagOf(t)" :class="tagOf(t)?.cls">{{ tagOf(t)?.text }}</em>
-                  </span>
-                  <span class="dh-go" aria-hidden="true"><LineIcon name="right" /></span>
-                </button>
-              </template>
-            </div>
-          </div>
-        </section>
-        <p v-if="!groups.length && !loading && load !== 'failed'" class="dh-empty">{{ load === 'loading' ? '読み込み中…' : filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
-      </div>
+    <SegPick v-model="period" :options="OPTIONS" label="期間" :cols="4" />
+    <input v-model="q" class="dh-q" type="search" placeholder="名前・メモで検索" aria-label="名前・メモで検索" />
+    <!-- 絞り込みは4つとも置いたままにする（選ぶものが無ければ押せない） -->
+    <div class="dh-chips">
+      <select v-model="kind" aria-label="種類" :class="{ on: kind }">
+        <option value="">種類</option>
+        <option v-for="(l, k) in KIND_LABEL" :key="k" :value="k">{{ l }}</option>
+      </select>
+      <select v-model="category" aria-label="分類" :class="{ on: category }" :disabled="!category && categories.length < 2">
+        <option value="">分類</option>
+        <option v-for="c in categories" :key="c" :value="c">{{ c === 'none' ? '分類なし' : CATEGORY_LABEL[c] }}</option>
+      </select>
+      <select v-model="who" aria-label="済ませた人" :class="{ on: who }" :disabled="!who && people.length < 2">
+        <option value="">人</option>
+        <option v-for="n in people" :key="n" :value="n">{{ n }}</option>
+      </select>
+      <select v-model="late" aria-label="期限" :class="{ on: late }">
+        <option value="">期限</option>
+        <option value="ok">期限内</option>
+        <option value="late">遅れ</option>
+      </select>
     </div>
+    <div class="dh-sum">
+      <p aria-live="polite">
+        <template v-if="load === 'ok' || sum.total"><b>{{ sum.total }}</b>件<template v-if="sum.late"> ・ <em>遅れ {{ sum.late }}件</em></template><template v-for="(l, k) in KIND_LABEL" :key="k"><template v-if="sum.byKind[k]"> ・ {{ l }} {{ sum.byKind[k] }}</template></template></template>
+      </p>
+      <button type="button" class="dh-clear" :disabled="!filtered" @click="clearFilters">絞り込みを外す</button>
+    </div>
+    <p v-if="loading" class="dh-note">前の記録を取り寄せています…</p>
+    <p v-else-if="loadErr" class="dh-note warn" role="status">{{ loadErr }}</p>
+    <WorkItems v-for="g in groups" :key="g.day" :title="dayLabel(g.day)" :count="`${g.items.length}件`" :items="g.items.map(item)" @pick="pick" />
+    <p v-if="!groups.length && !loading && load !== 'failed'" class="dh-note">{{ load === 'loading' ? '読み込み中…' : filtered ? '当てはまる業務はありません' : 'この期間に済んだ業務はありません' }}</p>
+  </div>
 </template>
 
 <style scoped>
-.dh-f { padding: 0 0 6px; border: 0; background: none; }
-.dh-f { display: grid; gap: 8px; }
-.dh-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.dh-seg button { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface); font: inherit; font-size: 14px; font-weight: 700; color: #303130; cursor: pointer; }
-.dh-seg button.on { background: var(--accent); color: var(--on-accent); }
-.dh-q { min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font: inherit; font-size: 16px; color: var(--text); }
-.dh-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.dh-chips select { min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 16px; font-weight: 700; color: var(--text); }
-.dh-chips select.on { border-color: var(--primary, #2f3130); background: #f3f4f3; color: var(--primary, #2f3130); }
-.dh-clear { min-height: 44px; padding: 0 10px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 800; color: #b91c1c; cursor: pointer; }
-.dh-sum { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-muted); }
-.dh-sum b { font-size: 16px; font-weight: 900; color: var(--text); margin-right: 1px; }
-.dh-sum b.late { color: #b91c1c; }
-.dh-note { margin: 0; font-size: 12px; font-weight: 700; color: var(--text-muted); }
-.dh-note.warn { color: #b45309; }
-.dh-list { padding-bottom: 8px; }
-.dh-day h3 { display: flex; align-items: baseline; gap: 6px; margin: 12px 2px 6px; font-size: 13px; font-weight: 900; color: var(--text); }
-.dh-day h3 small { font-size: 12px; font-weight: 700; color: var(--text-muted); }
-.dh-it { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px 6px; box-sizing: border-box; font: inherit; text-align: left; color: var(--text); }
-.dh-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 0; border: none; background: none; font: inherit; text-align: left; color: inherit; }
-.dh-main.tap { cursor: pointer; }
-.dh-ck { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; background: #15803d; color: #fff; font-size: 12px; font-weight: 900; }
-.dh-tx { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-.dh-tx b { font-size: 14px; font-weight: 800; }
-.dh-tx small { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
-.dh-memo { white-space: pre-line; }
-.dh-tags { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-.dh-tags em { font-style: normal; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: #eef2f4; color: #4c6a72; }
-.dh-tags em.ok { background: #dcfce7; color: #047857; }
-.dh-tags em.late { background: #fee2e2; color: #b91c1c; }
-.dh-go { flex: none; align-self: center; font-size: 18px; font-weight: 800; color: var(--text-muted); }
-.dh-empty { margin: 32px 0; text-align: center; font-size: 13.5px; font-weight: 700; color: var(--text-muted); }
+.dh-q { width: 100%; min-height: 46px; box-sizing: border-box; margin: 8px 0; padding: 0 12px; border: 1.5px solid #7f9aa3; border-radius: 12px; background: var(--surface); font: inherit; font-size: 16px; color: var(--text); }
+.dh-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+select { min-width: 0; min-height: 46px; padding: 0 6px; border: 1.5px solid #b3c5cc; border-radius: 12px; background: var(--surface); font: inherit; font-size: 16px; font-weight: 700; color: var(--text); }
+select.on { border-color: #24458c; color: #24458c; }
+select:disabled { background: none; color: #6b8089; }
+.dh-sum { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dh-sum p { margin: 0; font-size: 14px; }
+.dh-sum em { font-style: normal; font-weight: 700; color: #b42318; }
+.dh-clear { flex: none; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--icon); cursor: pointer; }
+.dh-clear:disabled { font-weight: 500; color: #6b8089; cursor: default; }
+.dh-note { margin: 0; padding: 10px 0; font-size: 14px; color: #3f5a62; }
+.dh-note.warn { color: #8a4b00; }
 </style>

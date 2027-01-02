@@ -10,14 +10,14 @@ async function openTodayList(page) {
   // 業務はメニューに置かない。ホームのカレンダーのボタンから（D-070）
   if (await page.locator('section.sub:visible').count()) {
     // 詳細から戻ると業務のその日が開いたまま。「‹」でカレンダーへ（一覧のタブはやめた・D-070）
-    const dayBack = page.locator('.dt-back')
+    const dayBack = page.locator('.jp:has(.jp-main.list) .wd-back')
     if (await dayBack.isVisible().catch(() => false)) await dayBack.click()
   } else {
     // ホームはメニューの面で開くことがある（前に見ていた面を覚える）。ホームの面へ戻してから
     await showHomePage(page, 'ホーム'); await page.waitForTimeout(600)
     await page.locator('.ht-fab.cal').click()
   }
-  await page.locator('.jm-c.today').click()   // 今日のマス（数字で探すと月の境目で前月の同じ日を拾う）
+  await page.locator('.jm-c.today').click({ position: { x: 20, y: 12 } })   // 今日のマス（数字で探すと月の境目で前月の同じ日を拾う）
 }
 
 test('同じ日に2回棚卸しても、両方が別々に残る', async ({ browser }) => {
@@ -57,7 +57,7 @@ test('同じ日に2回棚卸しても、両方が別々に残る', async ({ brow
     await expect(b.getByText('1/1品目入力済み')).toBeVisible()
     seen.push((await qtyCell(b, 'トマト').innerText()).trim())
     await b.getByRole('button', { name: '戻る', exact: true }).click()
-    await expect(b.locator('section.sub[aria-label="業務"]')).toBeVisible()   // 詳細から戻ると業務が開いたまま（出きるのを待つ）
+    await expect(b.locator('section.sub[aria-label="カレンダー"]')).toBeVisible()   // 詳細から戻ると業務が開いたまま（出きるのを待つ）
   }
   expect(seen).toEqual(['7', '3'])
 

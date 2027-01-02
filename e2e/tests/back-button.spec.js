@@ -35,9 +35,9 @@ test('業務を開いて戻るとホーム、続けて戻ると終了の確認',
   await registerStore(page)
   await showHomePage(page, 'ホーム'); await page.waitForTimeout(600)
   await page.locator('.ht-fab.cal').click()
-  await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
+  await expect(page.locator('section.sub[aria-label="カレンダー"]')).toBeVisible()
   await back(page)
-  await expect(page.locator('section.sub[aria-label="業務"]')).toHaveCount(0)
+  await expect(page.locator('section.sub[aria-label="カレンダー"]')).toHaveCount(0)
   await back(page)
   await expect(page.getByText('アプリを終了しますか？')).toBeVisible()
 })
@@ -78,19 +78,19 @@ test('再読み込みは開いていた画面のまま: 業務のカレンダー
   await registerStore(page)
   await showHomePage(page, 'ホーム'); await page.waitForTimeout(600)
   await page.locator('.ht-fab.cal').click()
-  await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
+  await expect(page.locator('section.sub[aria-label="カレンダー"]')).toBeVisible()
 
   await page.reload()
-  await expect(page.locator('section.sub[aria-label="業務"]')).toBeVisible()
+  await expect(page.locator('section.sub[aria-label="カレンダー"]')).toBeVisible()
   await expect(page.locator('.jp-main.cal')).toHaveCount(1)   // カレンダーのまま
-  await page.locator('.jm-c.today').click()                    // 日を押すとその日（一覧のタブはやめた・D-070）
+  await page.locator('.jm-c.today').click({ position: { x: 20, y: 12 } })                    // 日を押すとその日（一覧のタブはやめた・D-070）
   await expect(page.locator('.jp-main.list')).toHaveCount(1)
   await page.reload()
   await expect(page.locator('.jp-main.list')).toHaveCount(1)   // その日のまま
   await back(page)
   await expect(page.locator('.jp-main.cal')).toHaveCount(1)    // 戻るはカレンダーへ
   await back(page)
-  await expect(page.locator('section.sub[aria-label="業務"]')).toHaveCount(0)
+  await expect(page.locator('section.sub[aria-label="カレンダー"]')).toHaveCount(0)
 })
 
 // User報告 2026-12-06: 設定 → 店名（その場で直す）→ 戻る で、設定に戻らずホームへ行っていた
