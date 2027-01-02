@@ -34,7 +34,7 @@ export function reworkOps(t: Task): ReworkOp[] {
   const out = _ofMine(t)
   if (hasFlow(t) && isAdmin.value && t.rework !== 'mine' && t.rework !== 'received') {
     out.push({ op: 'adminReopen', label: '理由を付けて未完了に戻す', done: '未完了に戻しました', why: { hint: '未完了に戻す理由', ok: '戻す', body: '完了した人に理由を伝えます。' } })
-    if (t.rework === 'pending') out.push({ op: 'settleRework', label: '完了のまま依頼を終える', done: '依頼を終えました' })
+    if (t.rework === 'pending') out.push({ op: 'settleRework', label: '完了のまま依頼を終了する', done: '依頼を終了しました' })
   }
   return out
 }

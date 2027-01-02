@@ -72,7 +72,7 @@ it('残りが無いときは、ほかの人の分が残っていても自分の�
   app = createApp({ render: () => h(HomeToday, { list: [row('a', 'me', { done: true }), row('b', 'others', { busy: true })], rowOf: new Map(), now: '10:00', split: true, busy: false, error: '', load: 'ok', v: v.value }, { default: () => null }) })
   app.mount(host); await nextTick()
   expect(host.querySelector('.hp-none').textContent).toBe('自分のタスクは、全部終わりました')
-  expect(host.querySelector('.w-others small').textContent).toBe('作業中 1')
+  expect(host.querySelector('.w-others small').textContent).toBe('進行中 1')
   v.value = V(0, 1, { rest: true, alert: true }); await nextTick()
   expect(host.textContent).toContain('あとは要確認だけです'); expect(host.textContent).not.toContain('全部終わりました')
 })

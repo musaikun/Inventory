@@ -38,7 +38,7 @@ defineExpose({ add, draft })
   <div class="ie">
     <div class="ie-a">
       <input v-model="draft" type="text" :maxlength="CL_ITEM_MAX" :aria-label="`${word}を書く`" :placeholder="`${word}を書く`" autocomplete="off" enterkeyhint="done" @keydown.enter="e => { if (!e.isComposing) { e.preventDefault(); add() } }" />
-      <button type="button" :disabled="!draft.trim() || items.length >= CL_ITEMS_MAX" @click="add">足す</button>
+      <button type="button" :disabled="!draft.trim() || items.length >= CL_ITEMS_MAX" @click="add">追加</button>
     </div>
     <slot />
     <ol v-if="items.length && !hide" ref="root" @pointerdown="down" @pointermove="drag.onMove" @pointerup="drag.onUp" @pointercancel="drag.onUp" @lostpointercapture="drag.onUp" @touchmove="drag.onTouchMove">

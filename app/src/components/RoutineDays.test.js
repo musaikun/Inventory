@@ -30,7 +30,7 @@ describe('記録', () => {
     H.runs = { [`cl1|${day(1)}|`]: { marks: { a: { s: 'done', by: '田中', at }, b: { s: 'skip', by: '鈴木', at, reason: '雨' } } } }
     const runs = []
     await mount({ historyOf: cl, 'onOpenRun': x => runs.push(x) })
-    const rec = [...document.querySelectorAll('.cp-rec')]
+    const rec = [...document.querySelectorAll('.wi button')]
     const y = rec.find(r => r.textContent.includes('今日はなし'))
     expect(y.textContent).toContain('今日はなし：窓（雨）')
     expect(y.textContent).toContain('棚')

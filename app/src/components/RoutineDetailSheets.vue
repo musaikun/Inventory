@@ -35,7 +35,7 @@ const useSheet = (x: TaskTemplate) => act(() => setChecklistItems(props.cl.id, (
 const pause = () => act(() => setChecklistPaused(props.cl.id, !props.cl.paused), '', undefined, false)
 async function remove() {
   const { id, name } = props.cl
-  if (!await askConfirm({ title: `「${String(name ?? '')}」を削除しますか？`, body: '30日のうちは、業務管理の「削除済み」から戻せます。これまでの記録は残ります。', ok: '削除', danger: true })) return
+  if (!await askConfirm({ title: `「${String(name ?? '')}」を削除しますか？`, body: '30日のうちは、業務管理の「削除済み」から戻せます。これまでの記録は残ります。', ok: '削除する', danger: true })) return
   await act(async () => { await removeChecklist(id); offerUndoBar('削除しました', () => restoreChecklist(id).catch(() => undefined)) })
 }
 

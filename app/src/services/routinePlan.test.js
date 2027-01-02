@@ -23,11 +23,10 @@ it('休業日は出さず率にも数えない。「休業日にも出す」・1
   expect(scheduledOn({ ...cl, repeat: 'none', startDate: '2026-12-20' }, '2026-12-20')).toBe(true)
   expect(dayRun(cl, { [runKey('c', '2026-12-20')]: { items: [], marks: { _: { s: 'done' } } } }, '2026-12-20')?.complete).toBe(true)
 })
-it('期間: 今月は今日まで、先月は1か月分（月末からでも）', () => {
-  expect(periodDays('this', '2026-12-24')).toHaveLength(24)
+it('期間: 今日までの日数、先月は1か月分（月末からでも）', () => {
   expect(periodDays('last', '2026-03-31')).toEqual(expect.arrayContaining(['2026-02-01', '2026-02-28']))
   expect(periodDays('last', '2026-03-31')).toHaveLength(28)
-  expect([periodDays('28', '2026-12-24').length, periodDays('90', '2026-12-24').length]).toEqual([28, 90])
+  expect(['7', '30', '90'].map(k => periodDays(k, '2026-12-24').length)).toEqual([7, 30, 90])
 })
 it('担当者ごとに足し、抜けの多い順。担当の無いものは「誰でも」', () => {
   const st = (y, n) => ({ y, n, p: 0, late: 0, total: y + n, rate: null })

@@ -9,7 +9,7 @@ export function homeUpcoming(tasks:readonly Task[],today:string){
   const out:{id:string,date:string,time:string,words:string,title:string,kind:string,type:'task'|'event'|'progress'}[]=[]
   const within=(day:unknown):day is string=>typeof day==='string'&&day>today
   for(const t of tasks){
-    if(t.deletedAt||t.doneAt||t.kind||t.id.startsWith('auto_')||t.startedAt) continue   // 始めたものは、先の日の分も今日の「作業中」へ
+    if(t.deletedAt||t.doneAt||t.kind||t.id.startsWith('auto_')||t.startedAt) continue   // 始めたものは、先の日の分も今日の「進行中」へ
     const event=isEvent(t)
     if(within(t.date)) out.push({id:t.id,date:t.date,time:t.dueTime||'',words:timeWords(t.dueTime,t.endTime,event?null:t.timeMode),title:t.text,
       kind:event?(t.deadline&&t.deadline>t.date?'開始':'予定'):'タスク',type:event?'event':t.progress?'progress':'task'})

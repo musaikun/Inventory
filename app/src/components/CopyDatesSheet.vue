@@ -59,8 +59,8 @@ useEscapeKey(() => emit('close'))
 <template>
   <Teleport to="body">
     <div class="cd-bg pt-fade" @click.self="emit('close')">
-      <section class="cd pt-sheet" role="dialog" aria-label="別の日にコピー">
-        <div class="cd-h"><b><LineIcon name="file" tone /> 別の日にコピー</b><button type="button" class="cd-x" @click="emit('close')">やめる</button></div>
+      <section class="cd pt-sheet" role="dialog" aria-label="コピー">
+        <div class="cd-h"><b><LineIcon name="file" tone /> コピー</b><button type="button" class="cd-x" @click="emit('close')">キャンセル</button></div>
         <div class="cd-src"><b>{{ title }}</b><small v-if="sub">{{ sub }}</small></div>
         <div class="cd-bar">
           <button type="button" aria-label="前の月" @click="step(-1)"><LineIcon name="left" /></button>

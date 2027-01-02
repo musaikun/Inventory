@@ -17,7 +17,7 @@ export async function finishRun(run: SlotRun): Promise<void> {
 export const canReopenRun = (run: SlotRun): boolean => Object.values(run.marks).every(canUnmark)
 export async function reopenRun(run: SlotRun): Promise<void> {
   const on = run.items.filter(it => run.marks[it.id])
-  if (on.length > 1 && !await askConfirm({ title: `${on.length}項目の✓を外しますか？`, ok: '外す' })) return
+  if (on.length > 1 && !await askConfirm({ title: `${on.length}項目の済みを戻しますか？`, ok: '済みを戻す' })) return
   for (const it of on) await markChecklistItem(run.cl, { date: run.date, slot: run.slot }, it.id, null)
 }
 

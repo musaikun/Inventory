@@ -13,7 +13,7 @@ export const KINDS = [
   { k: 'someday', title: 'いつか', icon: 'inbox' },
 ] as const
 export type HomeKind = typeof KINDS[number]['k']
-/** left: 残り（今日は自分の分だけ・User 2027-01-02）。total: 済んだものも入れた数。extra: 数えないが中身はあるもの（本日の予定・何日も続く作業中）。rest: ほかの人の分・まだだれも引き受けていない分の残り。late: 遅れがある。alert: 要確認の数（残りには足さない） */
+/** left: 残り（今日は自分の分だけ・User 2027-01-02）。total: 済んだものも入れた数。extra: 数えないが中身はあるもの（本日の予定・何日も続く進行中）。rest: ほかの人の分・まだだれも引き受けていない分の残り。late: 遅れがある。alert: 要確認の数（残りには足さない） */
 export interface KindCount { left: number, total: number, extra?: number, rest?: number, late?: boolean, alert?: number }
 /** 下のボタン1つ。text は広い画面の大きいボタン、short は帯の件数 */
 export interface KindTile { k: HomeKind, title: string, icon: string, text: string, short: string, none: boolean, late: boolean, alert: boolean, on: boolean }

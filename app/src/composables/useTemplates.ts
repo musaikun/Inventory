@@ -14,8 +14,7 @@ import { loadTemplatesFromD1, saveTemplateToD1 } from './useStore.js'
 import { isRecord } from './configShape.js'
 
 export const TEMPLATE_NAME_MAX = 60
-export const KIND_ICON: Record<string, string> = { task: 'date', checklist: 'clipboard', routine: 'repeat', progress: 'hourglass', someday: 'inbox' }   // 線のアイコンの名前（LineIcon）
-export const KIND_LABEL: Record<string, string> = { task: 'タスク', checklist: 'チェック表', routine: '繰り返し', progress: '進行中', someday: '日付なし' }
+export const KIND_LABEL: Record<string, string> = { task: 'タスク', checklist: 'チェック表', routine: '繰り返し', progress: '進行中', someday: 'いつか' }
 
 export interface TemplateItem { id?: string, text: string, [k: string]: unknown }
 export interface TemplateData { items?: TemplateItem[], [k: string]: unknown }
@@ -111,7 +110,7 @@ async function _send(t: TaskTemplate, prev: TaskTemplate | null | undefined): Pr
 
 /** お気に入りに入れる。同じ名前があれば中身を新しくする */
 export function addTemplate(kind: string, name: unknown, data: TemplateData = {}): Promise<TaskTemplate> {
-  if (!canAddTemplate.value) return Promise.reject(new Error('お気に入りを足す権限がありません'))
+  if (!canAddTemplate.value) return Promise.reject(new Error('お気に入りを追加する権限がありません'))
   const n = String(name ?? '').trim().slice(0, TEMPLATE_NAME_MAX)
   if (!n) return Promise.reject(new Error('名前を入れてください'))
   const prev = findFavorite(n, _repeats(kind))

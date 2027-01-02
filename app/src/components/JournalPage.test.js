@@ -27,7 +27,7 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; host = null; docum
 
 // ＋ → 何を追加するかを選ぶ → その種類の登録（UX-001）
 async function addForm(name = '', kind = 'task') {
-  await click(host.querySelector('.dt-fab'))
+  await click(host.querySelector('.jp-add'))
   await click(document.body.querySelector(`.wk-g [data-k=${kind}]`))
   if (name) await type(nameIn(), name)
   return sheet()
@@ -85,7 +85,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(host.querySelector(`.jm-c[data-date="${k(4)}"]`))
     expect(host.querySelector('.dt').textContent).toContain('月末書類準備')
     expect(host.querySelector('.dt').textContent).not.toContain('ラベル貼り')   // 締め切りなしは今日まで
-    await click(host.querySelector('.dt-back'))
+    await click(host.querySelector('.jp .wd-back'))
     await click(doc[0])
     expect(document.body.textContent).toContain('月末書類準備')
     expect(document.body.querySelector('.ps, [aria-label*="進行中"]')).not.toBeNull()
@@ -97,17 +97,19 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     expect(listOpen(), 'カレンダーのまま').toBe(false)
-    await click(host.querySelector('.jp-fab'))
+    await click(host.querySelector('.jp-add'))
     await click(document.body.querySelector('.wk-g [data-k=task]'))
     expect(chosen('日付')).toEqual(['今日'])
     await type(nameIn(), '備品の発注')
     await click(go())
     expect(T.aliveTasks.value.find(x => x.text === '備品の発注')).toMatchObject({ date: localDateKey() })
     expect(sheet()).toBeNull()
-    expect(host.querySelector('.jp-fab'), '日を開いている間は日の＋だけ').not.toBeNull()
+    // 日を開いても、帯も追加も同じもの。日を開いたまま1回で登録へ（種類を選ばない）
+    const add = host.querySelector('.jp-add')
     await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
-    expect(host.querySelector('.jp-fab')).toBeNull()
-    expect(host.querySelector('.dt-fab')).not.toBeNull()
+    expect([host.querySelectorAll('.jp-add').length, host.querySelector('.jp-add')]).toEqual([1, add])
+    await click(host.querySelector('.jp .wd-g [data-k=event]'))
+    expect(title()).toBe('予定を追加')
   })
 
   it('先の予定は名前の札と青い帯。繰り返し（毎週）の日にも出る。毎日のものは出さない。3つ以上は「ほかn」（2026-11-08）', async () => {
@@ -123,7 +125,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     const cell = () => host.querySelector(`.jm-c[data-date="${k}"]`)
-    expect(cell().querySelector('.vh').textContent).toContain('予定あり')   // 読み上げの状態は見せない文字で渡す（axe）
+    expect(cell().querySelector('.vh').textContent).toContain('まだ')   // 読み上げの状態は見せない文字で渡す（axe）
     expect([...cell().querySelectorAll('.tag')].map(e => e.textContent)).toEqual(['冷蔵庫の掃除'])
     T.addTask(k, '業者の点検', null, '10:00'); T.addTask(k, '発注の確認'); await tick()
     expect([...cell().querySelectorAll('.tag')].map(e => e.textContent)).toEqual(['業者の点検', 'ほか2'])
@@ -157,10 +159,10 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     const { default: JournalPage } = await import('./JournalPage.vue')
     await mount(JournalPage)
     const dt = await openDay(today)
-    expect(dt.querySelector('.dt-t').textContent).toContain('今日')
+    expect(dt.querySelector('h2').textContent).toContain('今日')
     expect(dt.querySelector('.dt-all').textContent).toContain('油の交換')
-    expect([...dt.querySelectorAll('.dt-row .dt-card b')].map(b => b.textContent)).toEqual(['野菜の検品', 'ゴミ出し', '退店チェック'])
-    expect(dt.querySelector('.dt-ring').textContent).toBe('0/4')
+    expect([...dt.querySelectorAll('.dt-row .dt-ct b')].map(b => b.textContent)).toEqual(['野菜の検品', 'ゴミ出し', '退店チェック'])
+    expect(dt.querySelector('h2').textContent).toContain('済み 0/4')
     // 丸: やることは済む、項目なしのルーティンも済む、項目のあるものは → で✓の画面
     const rows = () => [...host.querySelectorAll('.dt-row')]
     await click(rows()[0].querySelector('.dt-dot'))
@@ -168,15 +170,15 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(rows()[1].querySelector('.dt-dot'))
     const { saveMarkToD1 } = await import('../composables/useStore.js')
     expect(saveMarkToD1).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'c2', date: today, itemId: '_', state: 'done', slot: '21:30' }))
-    expect(host.querySelector('.dt-ring').textContent).toBe('2/4')
+    expect(host.querySelector('.dt h2').textContent).toContain('済み 2/4')
     expect(rows()[2].querySelector('.dt-dot'), '項目のあるものは丸を出さない').toBeNull()
     await click(rows()[2].querySelector('.dt-to'))
     expect(document.body.querySelector('.wp').textContent).toContain('ガスの元栓')
     await click(document.body.querySelector('.wp .wd-back'))
     // 前後の日・月にもどる
     await click(host.querySelector('[aria-label="次の日"]'))
-    await vi.waitFor(()=>expect(host.querySelector('.dt-t').textContent).toContain('予定'))
-    await click(host.querySelector('.dt-back'))
+    await vi.waitFor(()=>expect(host.querySelector('.dt h2').textContent).not.toContain('今日'))
+    await click(host.querySelector('.jp .wd-back'))
     expect(listOpen()).toBe(false)
   })
 
@@ -195,7 +197,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     expect(rec.textContent).toContain('山田')
     expect(rec.textContent).toContain('キャベツ・トマト')
     // やることの行を押すと、1件の詳細の画面（User 2026-12-06）
-    await click([...dt.querySelectorAll('.dt-card')].find(c => c.textContent.includes('手洗いの確認')))
+    await click([...dt.querySelectorAll('.dt-ct')].find(c => c.textContent.includes('手洗いの確認')))
     expect(document.body.querySelector('.wp h2').textContent).toContain(t.text)
   })
 
@@ -211,7 +213,7 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await click(go())
     expect(T.somedayTasks.value.map(t => t.text)).toEqual(['メニュー表の作り直し'])
     const ad = [...host.querySelectorAll('.dt-ad')].find(x => x.textContent.includes('メニュー表の作り直し'))
-    expect(ad.textContent).toContain('日付なし')
+    expect(ad.textContent).toContain('いつか')
   })
 
   it('進行中: いつまでを決めて登録できる。済むまで毎日終日に出て、期限切れにもならない（押すと経過のある詳細）', async () => {
@@ -275,11 +277,9 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     await mount(JournalPage)
     expect(host.querySelector(`.jm-c[data-date="${today}"] .tag.plan`).textContent).toBe('近隣で花火大会')
     await openDay(today)
-    expect(host.querySelector('.dt [aria-label="メモ"]')).toBeNull()
     await click(host.querySelector('.dt-ad.note .dt-ct'))
-    const sheet = document.body.querySelector('.jp-sheet')
-    expect(sheet.querySelector('.jp-excl')).toBeNull()   // 「発注の見込みから外す」はやめた（D-041）
-    const ta = sheet.querySelector('.jp-memo'); ta.value = '近隣で花火大会（20時〜）'; ta.dispatchEvent(new Event('input')); await tick()
+    const sheet = document.body.querySelector('.wf')
+    const ta = sheet.querySelector('textarea'); ta.value = '近隣で花火大会（20時〜）'; ta.dispatchEvent(new Event('input')); await tick()
     await click(btn('保存', sheet))
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.dayNotes))[today]).toEqual({ text: '近隣で花火大会（20時〜）', tags: [] })
   })
@@ -350,15 +350,16 @@ describe('日誌（月のカレンダー → 日を押すとタイムライン�
     if (cell && !cell.classList.contains('out')) expect(cell.querySelector('.st.f')).not.toBeNull()
     if (host.querySelector(`.jm-c[data-date="${k(-1)}"]`)) {
       await openDay(k(-1))
-      await click(host.querySelector('.dt-fab'))
+      expect([...host.querySelectorAll('.jp .wd-g button')].map(b => b.disabled)).toEqual([true, false, true])
+      await click(host.querySelector('.jp-add'))
       expect(title()).toBe('予定を追加')
       await click(btn('キャンセル', sheet()))
-      await click(host.querySelector('.dt-back'))
+      await click(host.querySelector('.jp .wd-back'))
     }
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await openDay(localDateKey())
     T.addTask(localDateKey(), '揚げ油の交換'); await tick()
-    const item = [...host.querySelectorAll('.dt-card, .dt-ct')].find(e => e.textContent.includes('揚げ油の交換'))
+    const item = [...host.querySelectorAll('.dt-ct')].find(e => e.textContent.includes('揚げ油の交換'))
     await click(item)
     await click(document.body.querySelector('.wp [data-k=end]'))
     await click(btn('削除する', document.body.querySelector('.ws')))
@@ -434,8 +435,8 @@ describe('一覧・カレンダーの切り替え（タブと横に払う・D-06
     expect(host.querySelector('.jp-modes')).toBeNull()
     await click(host.querySelector(`.jm-c[data-date="${localDateKey()}"]`))
     const d = new Date(localDateKey() + 'T00:00:00')
-    expect(host.querySelector('.dt-t').textContent).toContain(`${d.getMonth() + 1}月${d.getDate()}日`)
-    await click(host.querySelector('.dt-back'))
+    expect(host.querySelector('.dt h2').textContent).toContain(`${d.getMonth() + 1}月${d.getDate()}日`)
+    await click(host.querySelector('.jp .wd-back'))
     expect(listOpen()).toBe(false)
   })
   it('一覧で上へ払うと次の日、下へ払うと前の日（カレンダーの月と同じ）', async () => {
@@ -450,8 +451,8 @@ describe('一覧・カレンダーの切り替え（タブと横に払う・D-06
       await tick(); await vi.waitFor(()=>expect(host.querySelectorAll('.dt')).toHaveLength(1))
     }
     await vswipe(-120)
-    expect(host.querySelector('.dt-t').textContent).toContain(day(1))
+    expect(host.querySelector('.dt h2').textContent).toContain(day(1))
     await vswipe(120); await vswipe(120)
-    expect(host.querySelector('.dt-t').textContent).toContain(day(-1))
+    expect(host.querySelector('.dt h2').textContent).toContain(day(-1))
   })
 })

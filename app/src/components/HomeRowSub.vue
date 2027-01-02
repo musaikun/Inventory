@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * ホームの業務の2行目。いつも「時刻（遅れは赤） → 担当 → そのほか」の順で、アイコンも札も使わない（User 2026-12-28「一つのタスクで散らかっている」）。
- * メモや繰り返しは出さず、詳細の画面にまとめる。並べる中身は HomeTop の card。作業中だけ、先頭に「だれが・いつから」（lead）を出す。
+ * メモや繰り返しは出さず、詳細の画面にまとめる。並べる中身は HomeTop の card。進行中だけ、先頭に「だれが・いつから」（lead）を出す。
  */
 defineProps<{ lead?: string, time?: string, tone?: string, who?: string, sub?: string }>()
 </script>

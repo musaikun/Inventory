@@ -22,27 +22,26 @@ export const journalDayReq = ref('')
 <script setup lang="ts">
 import {useCalendarWork} from '../composables/useCalendarWork.js'
 /**
- * 日誌（業務日誌）＝お店のカレンダー（User決定 2026-10-26・モック キャンバス「日誌カレンダー」①）。
- * 何をやったか・これから何をするかを見る（申し送り・連絡は日誌に出さない。ホームの「連絡」へ）。
- * - 開くと月のカレンダーを画面いっぱいに（JournalMonth）。マスは日付・札2つまで・済み具合の帯1本
- * - 日を押すと、そのマスが広がってその日の中身をタイムラインで（DayTimeline・行は services/dayTimeline.js）
- *   丸を押すと済む、行を押すと中身。＋でその日に追加。前後の日へも送れる
- * 以前の「週の帯・担当者で絞る・伝票・申し送りの欄」（2026-10-25）はやめた
+ * 業務カレンダー（User決定 2026-10-26。形は UX-001・2027-01-02 でほかの業務の画面にそろえた）。
+ * 何をやったか・これから何をするかを見る。月（JournalMonth）と、押した日の中身（DayTimeline）の2枚が横につながる。
+ * 下の帯は1本で、月でも日でも同じ場所に 戻る・前・今日・次・追加 と、その日にすぐ登録する3つ（タスク・予定・繰り返し）を置く
  */
-import { useLayerWhile } from '../composables/useEscapeKey.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import LineIcon from './LineIcon.vue'
 import { computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { animateScrollLeft } from '../utils/scrollAnim.js'   // ref は上の <script> で読んでいる
 import JournalMonth from './JournalMonth.vue'
 import DayTimeline from './DayTimeline.vue'
+import WorkDock from './WorkDock.vue'
+import DockNav from './DockNav.vue'
+import FormPage from './FormPage.vue'
 import WorkStack from './WorkStack.vue'
 import WorkAdd from './WorkAdd.vue'
 import { pullTemplates } from '../composables/useTemplates.js'
 import { pullChecklists, checklistsForDay, markChecklistItem, canMarkChecklist, canUnmark } from '../composables/useChecklists.js'
 import { isSimple, WHOLE } from '../services/checklistSchedule.js'
-import { tasksOn, eventsOn, aliveEvents, periodTasks, overdueTasks, carriedTasks, somedayTasks, pullTasks, editTask, setTaskAssign, dueProgress, toggleTask, canToggleTask, canEditTask, progressTasks, isStale, type Task } from '../composables/useTasks.js'
-import { can, staffNames, loadStaffNames, getSessions } from '../composables/useAuth.js'
+import { tasksOn, eventsOn, aliveEvents, periodTasks, overdueTasks, carriedTasks, somedayTasks, pullTasks, dueProgress, toggleTask, canToggleTask, progressTasks, isStale, type Task } from '../composables/useTasks.js'
+import { can, loadStaffNames, getSessions } from '../composables/useAuth.js'
 import { useHistory } from '../composables/useHistory.js'
 import { useOrders } from '../composables/useOrders.js'
 import { useMovements, unreflectedOrders } from '../composables/useMovements.js'
@@ -50,6 +49,7 @@ import { useDayNotes } from '../composables/useDayNotes.js'
 import { stockRecords, mergeOrders, mergeMovements, sortRecords, stockDateKey, stockWorkDays } from '../services/journalRecords.js'
 import { buildDayTimeline, type TlRow, type TlLive } from '../services/dayTimeline.js'
 import { isRecord } from '../composables/configShape.js'
+import type { DockTile } from '../composables/workDock.js'
 import { errorText } from '../utils/errorText.js'
 
 type Rec = Record<string, unknown>
@@ -63,13 +63,12 @@ const props = withDefaults(defineProps<{
   stockCount?: number
   orderCount?: number
 }>(), { activeSession: null, activeOrderSession: null, stockCount: 0, orderCount: 0 })
-const emit = defineEmits<{ viewSession: [s: unknown], openUpgrade: [], resume: [s: unknown], receiveOrder: [o: Rec | null] }>()
+const emit = defineEmits<{ viewSession: [s: unknown], openUpgrade: [], resume: [s: unknown], receiveOrder: [o: Rec | null], close: [] }>()
 
 const today = localDateKey()
 // 外（ホーム・履歴の画面）からこの日を指定して開く。'' は月だけ
 const date = journalDate
 const open = ref(_takeMountRequest() && !!date.value)
-const origin = ref<object | null>(null)
 watch(date, v => { if (v) open.value = true })
 watch(journalDayReq, d => { if (!d) return; journalDayReq.value = ''; date.value = d; open.value = true }, { immediate: true })
 // 一覧が左・カレンダーが右（D-066）。2枚は横につながった1本の帯（横のスクロールで1枚ずつ止まる）。
@@ -88,13 +87,15 @@ function _goPane(list: boolean, smooth = true) {
 onUnmounted(() => _stopPane())
 watch(open, v => nextTick(() => _goPane(v)))
 onMounted(() => nextTick(() => _goPane(open.value, false)))
-function pick(d: string, o: object) { dayAnim.value = 'none'; origin.value = o; date.value = d; open.value = true }
+function pick(d: string) { dayAnim.value = 'none'; date.value = d; open.value = true }
 function closeDay() { open.value = false }
-function stepDay(n: number) {
-  const d = new Date((date.value || today) + 'T00:00:00'); d.setDate(d.getDate() + n)
-  dayAnim.value = n > 0 ? 'next' : 'prev'
-  origin.value = null; date.value = localDateKey(d)
-}
+function goDay(d: string) { dayAnim.value = d > dayKey.value ? 'next' : 'prev'; date.value = d }
+function stepDay(n: number) { const d = new Date(dayKey.value + 'T00:00:00'); d.setDate(d.getDate() + n); goDay(localDateKey(d)) }
+// 帯の 前・今日・次: 月を見ていれば月、日を見ていれば日を送る
+const month = ref<InstanceType<typeof JournalMonth> | null>(null)
+const step = (n: number) => (open.value ? stepDay(n) : month.value?.step(n))
+const toToday = () => (open.value ? goDay(today) : month.value?.goToday())
+const atToday = computed(() => (open.value ? dayKey.value === today : month.value?.isThisMonth ?? true))
 
 // ── 材料 ──
 const sessions = ref<Rec[]>([])
@@ -109,6 +110,8 @@ const { getMovements } = useMovements()
 const pendingOrders = computed(() => (can('move') && !props.activeSession ? unreflectedOrders(getOrders(), getMovements(), 30) : []))
 const firstOrder = computed(() => pendingOrders.value[0] ?? null)
 const _md = (d: unknown) => (typeof d === 'string' && d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '')
+const orderWords = computed(() => `まだ入庫していない発注 ${pendingOrders.value.length}件`)
+const orderSub = computed(() => `${_md(firstOrder.value?.date)}${firstOrder.value?.supplier ? ` ${firstOrder.value.supplier}` : ''} の発注を入庫にする`)
 const { getNote, setNote } = useDayNotes()
 const completedStock = computed(() => sessions.value.filter(s => s.status === 'completed' && (s.type ?? 'stock') !== 'order'))
 /** その日の記録（棚卸・発注・入出庫）を時刻の順に */
@@ -180,8 +183,8 @@ function openMemo() { memoText.value = _noteText(date.value); memoOpen.value = t
 function saveMemo() { const n = getNote(date.value); setNote(date.value, { text: memoText.value, tags: (isRecord(n) && n.tags) || [] }); memoOpen.value = false }
 // その日のメモを消す（User決定 2026-11-11）
 async function deleteMemo() {
-  if (!await askConfirm({ title: 'この日のメモを消しますか？', ok: '消す', danger: true })) return
-  setNote(date.value, {}); memoOpen.value = false; say('メモを消しました')
+  if (!await askConfirm({ title: 'この日のメモを削除しますか？', ok: '削除する', danger: true })) return
+  setNote(date.value, {}); memoOpen.value = false; say('メモを削除しました')
 }
 const err = ref('')
 /** 丸を押したその場で済み・取り消しにできる行か（できない行は → で中身を開く・User 2026-12-25） */
@@ -233,89 +236,52 @@ function openItem(x: TlRow) {
   else if (r.type === 'note') openMemo()
 }
 
-const people = computed(() => staffNames.value)
-useLayerWhile(() => memoOpen.value, () => { memoOpen.value = false })
-
 // ── 追加（＋）: 種類を選んでから登録する（WorkAdd）。過ぎた日は予定だけ足せる（やることは過去に入れない・User決定 2026-11-11）──
 const canCreate = computed(() => can('task.create'))
 const adder = ref<InstanceType<typeof WorkAdd> | null>(null)
-function openAdd(d: string) { if (!canCreate.value) return; if (d < today) adder.value?.open({ kind: 'event', date: d }); else adder.value?.choose({}, d) }
+const addDay = computed(() => (open.value ? dayKey.value : today))
+function openAdd() { if (addDay.value < today) adder.value?.open({ kind: 'event', date: addDay.value }); else adder.value?.choose({}, addDay.value) }
+const quickAdd = computed((): DockTile[] => ([['task', 'タスク', 'sun'], ['event', '予定', 'date'], ['repeat', '繰り返し', 'repeat']] as const).map(([k, label, icon]) => ({
+  k, label, icon, sub: `${addDay.value === today ? '今日' : _md(addDay.value)}に`,
+  run: canCreate.value && (addDay.value >= today || k === 'event') ? () => adder.value?.open({ kind: k, date: addDay.value }) : undefined,
+})))
 
 const okMsg = ref('')
 let _okT: ReturnType<typeof setTimeout> | undefined
 function say(m: string) { okMsg.value = m; clearTimeout(_okT); _okT = setTimeout(() => { okMsg.value = '' }, 2600) }
 onUnmounted(() => clearTimeout(_okT))
 
-// ── 予定ボード（予約台帳の形・2026-11-05）──
-const _assignOfRow = (row: string) => (row === 'all'
-  ? { mode: people.value.some(p => !p.owner) ? 'all' : 'anyone' }
-  : { mode: 'person', id: row, name: people.value.find(p => p.id === row)?.name || '' })
-const _rowOfTask = (t: Rec) => (t.assign === 'person' && people.value.some(p => p.id === t.assigneeId) ? t.assigneeId : 'all')
-// 掴んでずらした（時間・終わり・担当）
-function moveTask(t: unknown, { start, end, row }: { start: string, end: string | null, row: string }) {
-  if (!isRecord(t)) return
-  if (!canEditTask(t)) return
-  editTask(t.id, { dueTime: start, endTime: end })
-  if (row !== _rowOfTask(t)) setTaskAssign(t.id, _assignOfRow(row))
-  const who = row === 'all' ? '全員' : (people.value.find(p => p.id === row)?.name || '')
-  say(`「${t.text}」を ${start.replace(/^0/, '')}${end ? `〜${end.replace(/^0/, '')}` : ''}${row !== _rowOfTask(t) ? `・${who}` : ''} にしました`)
-}
-// いつかの箱から、押したマスへ（その日・その時間から30分・その人）
-function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) {
-  const t = x.ref.type === 'task' || x.ref.type === 'progress' ? x.ref.task : null
-  if (!t || !canEditTask(t)) { err.value = 'このやることを動かせるのは、作った人と許可された人だけです'; return }
-  const [h = 0, m = 0] = start.split(':').map(Number)
-  const e = h * 60 + m + 30
-  const end = e < 24 * 60 ? `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}` : null
-  editTask(t.id, { date: date.value || today, dueTime: start, endTime: end })
-  setTaskAssign(t.id, _assignOfRow(row))
-  say(`「${t.text}」を ${start.replace(/^0/, '')} に入れました`)
-}
-
 </script>
 
 <template>
   <div class="jp">
-    <!-- カレンダーだけを見せる。日を押すとその日の中身が横から出て、‹ か戻るでカレンダーへ（一覧のタブはやめた・User 2026-12-06） -->
-    <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']">
-      <div class="jp-pane" :inert="!open || undefined">
-        <Transition :name="`jp-${dayAnim}`">
-    <DayTimeline
-      :key="dayKey" :date="dayKey" :active="open" :today="today" :origin="origin" :timeline="timeline" :has-extra="!!selectedWork.length" :quick="quick" :can-add="false"
-      @close="closeDay" @step="stepDay" @add="openAdd(date || today)" @check="check" @open="openItem"
-      @move="moveTask" @place="placeSomeday"
-    >
-      <template #extra>
-        <div v-for="x in selectedWork" :key="x.key" class="jp-extra"><small>{{ x.label }}{{ x.done?' · 完了':'' }}</small><b>{{ x.title }}</b></div>
-      </template>
-      <template v-if="dayKey === today" #notice>
-        <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)">
-          <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる <LineIcon name="right" /></b>
-        </button>
-      </template>
-    </DayTimeline>
-        </Transition>
+    <div class="jp-view">
+      <div ref="trackEl" :class="['jp-main', open ? 'list' : 'cal']">
+        <div class="jp-pane" :inert="!open || undefined">
+          <Transition :name="`jp-${dayAnim}`">
+            <DayTimeline :key="dayKey" :date="dayKey" :active="open" :today="today" :timeline="timeline" :extra="selectedWork" :quick="quick" @close="closeDay" @step="stepDay" @check="check" @open="openItem">
+              <template v-if="dayKey === today && pendingOrders.length" #notice>
+                <button type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)"><span>{{ orderWords }}<small>{{ orderSub }}</small></span><LineIcon name="right" /></button>
+              </template>
+            </DayTimeline>
+          </Transition>
+        </div>
+        <div class="jp-pane cal" :inert="open || undefined">
+          <JournalMonth ref="month" page :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan">
+            <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)"><span>{{ orderWords }}<small>{{ orderSub }}</small></span><LineIcon name="right" /></button>
+          </JournalMonth>
+        </div>
       </div>
-      <div class="jp-pane cal" :inert="open || undefined">
-    <button v-if="pendingOrders.length" type="button" class="jp-ord" @click="emit('receiveOrder', firstOrder)">
-      <span>まだ入庫していない発注 {{ pendingOrders.length }}件<small>{{ _md(firstOrder?.date) }}{{ firstOrder?.supplier ? ` ${firstOrder.supplier}` : '' }} の発注を入庫にする</small></span><b>入れる <LineIcon name="right" /></b>
-    </button>
-    <JournalMonth :today="today" :focus="date" :selected="open ? date : ''" :info="dayInfo" :spans="monthSpans" @pick="pick" @span="openSpan" />
-      </div>
+      <p v-if="err" class="jp-err" role="alert">{{ err }}</p>
     </div>
-    <!-- ＋は1つだけ（2枚とも画面に固定の＋を持つと重なる）。一覧ではその日に、カレンダーでは今日で追加 -->
-    <button v-if="canCreate" type="button" :class="['app-fab', open ? 'dt-fab' : 'jp-fab']" :aria-label="open ? 'この日に追加' : '業務を追加'" @click="openAdd(open ? date || today : today)"><LineIcon name="plus" size="28" stroke="2.4" /></button>
-    <p v-if="err" class="jp-err jp-toast" role="alert">{{ err }}</p>
-    <Teleport to="body">
-      <div v-if="memoOpen" class="jp-sheet-bg pt-fade" @click.self="memoOpen = false">
-        <form class="jp-sheet pt-sheet" role="dialog" aria-label="メモ" @submit.prevent="saveMemo">
-          <b class="jp-sheet-t">メモ</b>
-          <textarea v-model="memoText" rows="3" class="jp-in jp-memo" aria-label="メモ" placeholder="貸切・近隣イベント・メニュー変更 など"></textarea>
-          <div class="jp-row end"><button type="button" class="jp-mini" @click="memoOpen = false">やめる</button><button type="submit" class="jp-save">保存</button></div>
-          <button type="button" class="jp-del" @click="deleteMemo">このメモを消す</button>
-        </form>
-      </div>
-    </Teleport>
+    <WorkDock :tiles="quickAdd" @back="open ? closeDay() : emit('close')">
+      <template #nav><DockNav :unit="open ? '日' : '月'" :now="atToday" @step="step" @today="toToday" /></template>
+      <button v-if="canCreate" type="button" class="jp-add" @click="openAdd"><LineIcon name="plus" size="19" stroke="2.6" />追加</button>
+    </WorkDock>
+    <FormPage v-if="memoOpen" icon="note" title="この日のメモ" ok="保存" @close="memoOpen = false" @submit="saveMemo">
+      <template #head><button type="button" class="jp-del" @click="deleteMemo">削除する</button></template>
+      <textarea v-model="memoText" rows="6" aria-label="メモ"></textarea>
+    </FormPage>
     <WorkStack ref="works" @add="r => adder?.open(r)" />
     <WorkAdd ref="adder" />
     <Teleport to="body">
@@ -325,32 +291,21 @@ function placeSomeday(x: TlRow, { row, start }: { row: string, start: string }) 
 </template>
 
 <style scoped>
-.jp-extra{display:grid;gap:3px;padding:10px 14px;margin-bottom:6px;background:#f4f5f4;color:#272827;border-radius:12px;overflow-wrap:anywhere}
-.jp-err { margin: 0; font-size: 12.5px; color: #b91c1c; font-weight: 700; }
-/* 月の下の凡例は＋の分だけ左へ寄せる（重ならないように） */
-.jp :deep(.jm-leg) { padding-right: 76px; justify-content: flex-start; padding-left: 12px; }
-.jp-ord { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 12px 0; padding: 9px 12px; border: 1.5px dashed #86efac; border-radius: 12px; background: #f0fdf4; color: #166534; font: inherit; font-size: 13px; font-weight: 800; text-align: left; cursor: pointer; }
-.jp-ord span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.jp-ord small { font-size: 11.5px; font-weight: 700; color: #15803d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jp-ord b { flex: none; color: #15803d; }
-.jp { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 480px; overflow: hidden; background: var(--surface); }
+.jp-ord { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; margin: 10px 0 4px; min-height: 52px; padding: 6px 12px; border: 0; border-radius: 12px; background: #dfe8f8; color: var(--text); font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
+.jp-ord span { flex: 1; min-width: 0; display: grid; }
+.jp-ord small { font-size: 13px; font-weight: 500; color: #3f5a62; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jp { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: var(--bg); }
+.jp-view { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .jp-main { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; scrollbar-width: none; }   /* 指では横に動かさない（一覧のタブはやめた） */
 .jp-main::-webkit-scrollbar { display: none; }
 .jp-pane { position: relative; flex: 0 0 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
-/* 前後の日は縦（次の日は下から）。一覧とカレンダーは横につながった帯（.jp-main） */
+/* 前後の日は縦（次の日は下から）。日と月は横につながった帯（.jp-main） */
 .jp-next-enter-active, .jp-next-leave-active, .jp-prev-enter-active, .jp-prev-leave-active { transition: transform var(--pt-dur, .28s) var(--pt-ease, ease); }
 .jp-next-enter-from, .jp-prev-leave-to { transform: translateY(100%); }
 .jp-next-leave-to, .jp-prev-enter-from { transform: translateY(-100%); }
 @media (prefers-reduced-motion: reduce) { .jp-next-enter-active, .jp-next-leave-active, .jp-prev-enter-active, .jp-prev-leave-active { transition: none; } }
-.jp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 9; background: #fef2f2; border-radius: 10px; padding: 8px 10px; }
-.jp-memo { min-height: 84px; padding: 8px 10px; resize: none; }
-.jp-sheet-bg { position: fixed; inset: 0; z-index: 120; background: rgba(6,34,43,.4); display: flex; align-items: flex-end; justify-content: center; }
-.jp-sheet { width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-sizing: border-box; background: var(--surface); border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
-.jp-sheet-t { font-size: 16px; }
-.jp-in { width: 100%; min-height: 42px; border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 15px; background: var(--surface); color: var(--text); box-sizing: border-box; }
-.jp-del { min-height: 44px; border: none; background: none; color: #b91c1c; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
-.jp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.jp-row.end { display: flex; justify-content: flex-end; }
-.jp-mini { min-height: 42px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-weight: 700; padding: 0 14px; cursor: pointer; }
-.jp-save { min-height: 42px; border: none; border-radius: 10px; background: var(--grad-btn); color: var(--on-grad); font-weight: 800; padding: 0 22px; cursor: pointer; }
+.jp-err { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 9; margin: 0; padding: 10px 14px; border-radius: 12px; background: #fde7e4; color: #a11d1d; font-size: 14px; font-weight: 700; }
+.jp-del { color: #b42318; }
+/* 低い画面（横向き）では、すぐ登録する3つをしまって中身を広く取る（追加から選べる） */
+@media (max-height: 600px) { .jp :deep(.wd-g) { display: none; } }
 </style>

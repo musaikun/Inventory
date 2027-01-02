@@ -2,13 +2,12 @@
 import { lastDays, monthDays, statusStats } from './checklistSchedule.js'
 import { isRecord } from '../composables/configShape.js'
 
-export const PERIODS = [{ k: '28', label: '4週間' }, { k: 'this', label: '今月' }, { k: 'last', label: '先月' }, { k: '90', label: '90日' }] as const
-export type Period = typeof PERIODS[number]['k']
+export const PERIODS = [{ k: '7', label: '1週間' }, { k: '30', label: '1か月' }, { k: '90', label: '3か月' }, { k: 'last', label: '先月' }] as const
 export function periodDays(k: string, today: string): string[] {
-  if (k === '90' || k === '28') return lastDays(Number(k), today)
+  if (k !== 'last') return lastDays(Number(k), today)
   const d = new Date(`${today}T00:00:00`)
-  if (k === 'last') { d.setDate(1); d.setMonth(d.getMonth() - 1) }
-  return monthDays(d.getFullYear(), d.getMonth()).days.filter(x => x <= today)
+  d.setDate(1); d.setMonth(d.getMonth() - 1)
+  return monthDays(d.getFullYear(), d.getMonth()).days
 }
 
 export type Stats = ReturnType<typeof statusStats>

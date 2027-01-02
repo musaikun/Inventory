@@ -6,12 +6,12 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import WorkKinds, { type Choice } from './WorkKinds.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
-import LineIcon from './LineIcon.vue'
+import WorkItems, { type WorkItem } from './WorkItems.vue'
 import NoticeSheet from './NoticeSheet.vue'
 import { currentStaff, isAuthenticated, isAdmin, staffNames } from '../composables/useAuth.js'
 import { shopCode } from '../composables/storeShopCode.js'
 import { askConfirm } from '../composables/askConfirm.js'
-import { KIND_ICON, pullTemplates, templateSummary } from '../composables/useTemplates.js'
+import { pullTemplates, templateSummary } from '../composables/useTemplates.js'
 import { favorites } from '../composables/workLinks.js'
 import { readDraft, saveDraft, clearDraft, type DraftSlot, type WorkDraft } from '../composables/workDraft.js'
 import { asKind } from '../composables/taskFormState'
@@ -23,14 +23,14 @@ import type { Added } from '../composables/useTaskSubmit'
 /** 登録・編集に渡すもの（お気に入り・下書き・直す元） */
 type Req = Record<string, unknown>
 const targets = ref<RegistrationTargets>({}), date = ref('')
-const step = ref<'' | 'kind' | 'fav' | 'notice'>(''), req = ref<Req | null>(null)
+const step = ref<'' | 'kind' | 'notice'>(''), req = ref<Req | null>(null)
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined), rec = (v: unknown) => (isRecord(v) ? v : undefined)
 
 const choices = computed((): Choice[] => [
   ...entriesFor(targets.value, staffNames.value.length),
   ...(targets.value.notice ? [{ k: 'notice', label: 'お知らせ', icon: 'chat', hint: '店の全員に知らせる' }] : []),
 ])
-const favs = computed((): Choice[] => favorites.value.map(t => ({ k: t.id, label: t.name, icon: KIND_ICON[t.kind] ?? 'star', hint: templateSummary(t) })))
+const favs = computed((): WorkItem[] => favorites.value.map(t => ({ id: t.id, text: t.name, sub: templateSummary(t), go: true })))
 function start(r: Req) { step.value = ''; req.value = r }
 function pick(k: string) {
   if (k === 'notice') { step.value = k; return }
@@ -42,15 +42,15 @@ const pickFav = (id: string) => start({ template: favorites.value.find(t => t.id
 const drafts = ref<{ slot: DraftSlot, label: string, name: string, draft: WorkDraft }[]>([])
 watch(() => step.value === 'kind', on => {
   if (!on) return
-  drafts.value = ([['kept', '一時保存の続きから'], ['auto', '入力途中の続きから']] as const).flatMap(([slot, label]) => {
+  drafts.value = ([['kept', '一時保存'], ['auto', '入力の途中']] as const).flatMap(([slot, label]) => {
     const draft = readDraft(slot)
     return draft ? [{ slot, label, name: text(draft.draft.name) ?? '', draft }] : []
   })
 }, { flush: 'sync' })
-function resume(x: { slot: DraftSlot, draft: WorkDraft }) { start(x.draft); clearDraft(x.slot) }
+function resume(slot: string) { const x = drafts.value.find(d => d.slot === slot); if (x) { start(x.draft); clearDraft(x.slot) } }
 async function keep(draft: object) {
   req.value = null
-  if (readDraft('kept') && !await askConfirm({ title: '前の一時保存に上書きしますか？', body: '残せるのは1件です。やめると、今の内容は「入力途中の続きから」に残します。', ok: '上書きする', cancel: 'やめる' })) saveDraft('auto', draft)
+  if (readDraft('kept') && !await askConfirm({ title: '前の一時保存に上書きしますか？', body: '残せるのは1件です。キャンセルすると、今の内容は「続きから」に残します。', ok: '上書きする' })) saveDraft('auto', draft)
   else saveDraft('kept', draft)
   say('一時保存しました。「追加」から続きを書けます')
 }
@@ -63,7 +63,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 function say(m: string) { msg.value = m; clearTimeout(timer); timer = setTimeout(() => { msg.value = '' }, 3500) }
 onUnmounted(() => clearTimeout(timer))
 onMounted(() => { void pullTemplates() })
-const WHERE: Record<string, string> = { today: '今日のタスク', plan: 'これから', progress: '作業中', someday: 'いつか', repeat: '繰り返し' }
+const WHERE: Record<string, string> = { today: '今日のタスク', plan: 'これから', progress: '進行中', someday: 'いつか', repeat: '繰り返し' }
 function added(x: Added) { const at = WHERE[x.kind]; say(x.edited ? `「${x.name}」を保存しました` : `「${x.name}」を${at ? `「${at}」に` : ''}登録しました`) }
 
 defineExpose({
@@ -76,10 +76,9 @@ defineExpose({
 
 <template>
   <WorkKinds v-if="step === 'kind'" title="何を追加しますか" :choices="choices" @close="step = ''" @pick="pick">
-    <button v-for="x in drafts" :key="x.slot" type="button" class="draft" @click="resume(x)">{{ x.label }}<small>{{ x.name }}</small></button>
-    <button type="button" class="draft fav" data-k="fav" @click="step = 'fav'"><LineIcon name="star" size="20" />お気に入りから追加</button>
+    <WorkItems v-if="drafts.length" title="続きから" :items="drafts.map(x => ({ id: x.slot, text: x.name || '名前なし', sub: x.label, go: true }))" @pick="resume" />
+    <WorkItems title="お気に入りから" :items="favs" none="まだありません。業務を開いて、帯の「お気に入り」から入れられます" @pick="pickFav" />
   </WorkKinds>
-  <WorkKinds v-else-if="step === 'fav'" title="お気に入りから追加" one :choices="favs" back="種類へ戻る" none="まだありません。業務を開いて、帯の「お気に入り」から入れられます" @close="step = 'kind'" @pick="pickFav" />
   <NoticeSheet v-else-if="step === 'notice' && targets.notice" :send="targets.notice" @close="step = ''" />
   <TaskAddSheet
     v-if="req" :start-kind="asKind(req.kind)" :someday="req.someday === true" :date="text(req.date)" :targets="targets" :template="rec(req.template)" :draft="rec(req.draft)"
@@ -89,8 +88,6 @@ defineExpose({
 </template>
 
 <style scoped>
-.draft { display: grid; width: 100%; min-height: 50px; margin-bottom: 10px; padding: 6px 12px; border: 0; border-radius: 12px; background: #dfe8f8; color: var(--text); font: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; }
-.fav { grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; }
-.fav :deep(svg) { color: var(--icon); }
-.draft small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: #3f5a62; }
+.wp-sec { margin-top: 16px; }
+.wp-sec :deep(h3) { display: flex; align-items: flex-end; min-height: 32px; margin: 0; padding-bottom: 5px; border-bottom: 1px solid #9db3bb; font-size: 15px; font-weight: 800; }
 </style>

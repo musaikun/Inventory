@@ -22,10 +22,10 @@ test('登録のページ: 中身を替えても、種類を変えても、ボタ
   await expect(wf.locator('.hints button').first()).toBeVisible()
   await same('名前から出る候補')
   await press('未定').tap(); await same('日付を未定に（時刻が使えなくなる）')
-  await press('今日').tap()
+  await wf.getByRole('group', { name: '日付' }).getByRole('button', { name: '今日', exact: true }).tap()
   for (const k of ['time', 'list', 'memo', 'day']) { await tile(k).tap(); await same(k); await whole() }
   await tile('list').tap()
-  for (let i = 0; i < 8; i++) { await wf.getByLabel('サブタスクを書く').fill(`項目${i}`); await press('足す').tap() }
+  for (let i = 0; i < 8; i++) { await wf.getByLabel('サブタスクを書く').fill(`項目${i}`); await press('追加').tap() }
   await same('サブタスクを8個足す')
   await expect(wf.getByLabel('サブタスク8', { exact: true })).toBeInViewport()
 
@@ -53,7 +53,7 @@ test('サブタスクのあるタスクも、メモと設定が使え、残り�
   await page.locator('.wk-g [data-k=task]').tap()
   await wf.locator('.wf-t').fill('閉店作業')
   await tile('list').tap()
-  for (const t of ['火の元', '施錠']) { await wf.getByLabel('サブタスクを書く').fill(t); await wf.getByRole('button', { name: '足す', exact: true }).tap() }
+  for (const t of ['火の元', '施錠']) { await wf.getByLabel('サブタスクを書く').fill(t); await wf.getByRole('button', { name: '追加', exact: true }).tap() }
   await tile('memo').tap()
   await wf.locator('textarea').fill('鍵は棚の上\n手順 https://example.com/manual を見て。業者 03-1234-5678')
   await wf.getByRole('button', { name: '登録', exact: true }).tap()

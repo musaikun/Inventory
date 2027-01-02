@@ -126,7 +126,7 @@ describe('棚卸セッションでブラウザの戻る', () => {
     // ホームで業務タブへ切り替えてから棚卸を開始する
     list._persistedTab.value = 'calendar'
     await flush()
-    expect(homeTabName()).toContain('業務')
+    expect(homeTabName()).toContain('カレンダー')
     list._persistedTab.value = 'sessions'
     await flush()
     await startStockSession()

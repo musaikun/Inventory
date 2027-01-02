@@ -16,10 +16,10 @@ async function mountAt(hm, times) {
   const timeline = buildDayTimeline({ date: today, today, tasks })
   const { default: DayTimeline } = await import('./DayTimeline.vue')
   host = document.createElement('div'); document.body.appendChild(host)
-  app = createApp({ render: () => h(DayTimeline, { date: today, today, timeline, initialView: 'list' }) }); app.mount(host)
+  app = createApp({ render: () => h(DayTimeline, { date: today, today, timeline}) }); app.mount(host)
   for (let i = 0; i < 4; i++) await nextTick()
   // 行と線を画面の順に並べる
-  return [...host.querySelectorAll('.dt-body > .dt-row, .dt-body > .dt-now')].map(e => (e.classList.contains('dt-now') ? 'いま' : e.querySelector('b').textContent))
+  return [...host.querySelectorAll('.dt-row, .dt-now')].map(e => (e.classList.contains('dt-now') ? 'いま' : e.querySelector('b').textContent))
 }
 
 describe('一覧の「いま」の線', () => {

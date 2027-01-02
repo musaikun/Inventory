@@ -15,7 +15,8 @@
  *   週や月をまたいだとき、どの線がどのイベントか分からなかった（User 2026-11-18）
  */
 import LineIcon from './LineIcon.vue'
-import { useLayerWhile } from '../composables/useEscapeKey.js'
+import WorkHead from './WorkHead.vue'
+import WorkSheet from './WorkSheet.vue'
 import { ref, computed, watch } from 'vue'
 import { localDateKey } from '../utils/localDate.js'
 import { isHoliday, holidayName } from '../services/jpHolidays.js'
@@ -33,6 +34,7 @@ const props = withDefaults(defineProps<{
   selected?: string
   info: (date: string) => DayInfo
   spans?: readonly Span[]
+  page?: boolean     // カレンダーの画面として出す（見出しは業務の画面と同じ形。月を送るボタンは下の帯）
 }>(), { earliest: '', focus: '', selected: '', spans: () => [] })
 const emit = defineEmits<{ pick: [date: string, at: { col: number, row: number, rows: number }], span: [id: string] }>()
 const EV_MAX = 4   // イベントの段
@@ -57,7 +59,10 @@ function _go(y: number, m: number) {
 }
 function step(n: number) { const d = new Date(ym.value.y, ym.value.m + n, 1); _go(d.getFullYear(), d.getMonth()) }
 function goToday() { const d = _d(props.today); _go(d.getFullYear(), d.getMonth()) }
+/** 今の月を出しているか（「今日」を押せるか） */
 const isThisMonth = computed(() => { const d = _d(props.today); return d.getFullYear() === ym.value.y && d.getMonth() === ym.value.m })
+
+defineExpose({ step, goToday, isThisMonth })
 
 const cells = computed(() => {
   const { y, m } = ym.value
@@ -142,13 +147,11 @@ const weekSpans = computed(() => {
 const lanesH = (r: number) => weekSpans.value[r]?.height ?? 0
 // 「ほか〇件」を押したときの一覧
 const moreOpen = ref<{ from: string, to: string, ev: boolean, items: readonly Span[] } | null>(null)
-useLayerWhile(() => moreOpen.value, () => { moreOpen.value = null })
-const moreLabel = (m: { ev: boolean, a: number, b: number, items: readonly unknown[] }) => (m.ev ? (m.b > m.a ? `ほか${m.items.length}件のイベント` : `ほか${m.items.length}件`) : `ほか${m.items.length}件`)
+const moreLabel = (m: { ev: boolean, a: number, b: number, items: readonly unknown[] }) => `ほか${m.items.length}件${m.ev && m.b > m.a ? 'の予定' : ''}`
+const moreTitle = (m: { from: string, to: string, ev: boolean }) => `${md(m.from)}${m.from !== m.to ? `〜${md(m.to)}` : ''} のほかの${m.ev ? '予定' : '業務'}`
 function pickMore(id: string) { moreOpen.value = null; emit('span', id) }
 const range = (s: Span) => (s.start === s.end ? md(s.start) : `${md(s.start)}〜${md(s.end)}`)
-const SPAN_LABEL: Record<string, string> = { doing: '進行中', wait: '待ち', stale: '止まっている', over: '締め切り過ぎ', task: 'タスク', event: 'イベント' }
-const hasEvent = computed(() => props.spans.some(s => s.state === 'event'))
-const hasTask = computed(() => props.spans.some(s => s.state === 'task')), hasProg = computed(() => props.spans.some(s => s.state !== 'event' && s.state !== 'task'))
+const SPAN_LABEL: Record<string, string> = { doing: '進行中', wait: '待ち', stale: '止まっている', over: '期限超過', task: 'タスク', event: '予定' }
 const md = (k: string) => `${Number(k.slice(5, 7))}/${Number(k.slice(8, 10))}`
 // 月は上下で送る（User決定 2026-11-28）。
 // 上へ払う＝次の月、下へ払う＝前の月。マスが多くて中がスクロールする月は、端まで来てから払ったときだけ送る
@@ -171,14 +174,16 @@ const swipe = {
   },
   onTouchEnd: _vs.onTouchEnd, onTouchCancel: _vs.onTouchCancel,
 }
-const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: 'やり残し', f: '予定あり' }
+const LEGEND = [['y', '済み'], ['p', '一部'], ['x', 'やり残し'], ['f', 'まだ'], ['pg', '進行中'], ['tk', 'タスク'], ['ev', '予定']] as const
+const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部済み', x: 'やり残し', f: 'まだ' }
 </script>
 
 <template>
   <div class="jm" @touchstart.passive="swipe.onTouchStart" @touchmove="swipe.onTouchMove" @touchend.passive="swipe.onTouchEnd" @touchcancel.passive="swipe.onTouchCancel">
-    <header class="jm-h">
+    <div v-if="page" class="jm-hd"><WorkHead icon="calendar" kind="カレンダー" :title="`${ym.y}年 ${ym.m + 1}月`" /><slot /></div>
+    <header v-else class="jm-h">
       <h2><b>{{ ym.m + 1 }}月</b><small>{{ ym.y }}</small></h2>
-      <button v-if="!isThisMonth" type="button" class="jm-today" @click="goToday">今日</button>
+      <button type="button" class="jm-today" :disabled="isThisMonth" @click="goToday">今日</button>
       <button type="button" class="jm-nav" aria-label="前の月" @click="step(-1)"><LineIcon name="up" /></button>
       <button type="button" class="jm-nav" aria-label="次の月" @click="step(1)"><LineIcon name="down" /></button>
     </header>
@@ -216,26 +221,24 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
       </template>
     </div>
     <!-- 「ほか〇件」の一覧（その期間に隠れているもの） -->
-    <div v-if="moreOpen" class="jm-mo-bg" @click.self="moreOpen = null">
-      <section class="jm-mo" :aria-label="`${md(moreOpen.from)}${moreOpen.from !== moreOpen.to ? `〜${md(moreOpen.to)}` : ''} のほかの${moreOpen.ev ? 'イベント' : '進行中'}`">
-        <header><b>{{ md(moreOpen.from) }}<template v-if="moreOpen.from !== moreOpen.to">〜{{ md(moreOpen.to) }}</template> のほかの{{ moreOpen.ev ? 'イベント' : '進行中' }}</b><button type="button" aria-label="閉じる" @click="moreOpen = null"><LineIcon name="close" /></button></header>
-        <button v-for="s in moreOpen.items" :key="s.id" type="button" :class="['jm-mo-it', { ev: moreOpen.ev }]" :data-span="s.id" @click="pickMore(s.id)">
-          <span class="t">{{ s.text }}</span><span class="d">{{ range(s) }}</span>
-        </button>
-      </section>
-    </div>
-    <div class="jm-leg"><span><i class="y"></i>全部済み</span><span><i class="p"></i>一部</span><span><i class="x"></i>やり残し</span><span><i class="f"></i>予定あり</span><span v-if="hasProg"><i class="pg"></i>進行中</span><span v-if="hasTask"><i class="tk"></i>期間のあるタスク</span><span v-if="hasEvent"><i class="ev"></i>イベント</span></div>
+    <WorkSheet v-if="moreOpen" :title="moreTitle(moreOpen)" @close="moreOpen = null">
+      <button v-for="s in moreOpen.items" :key="s.id" type="button" class="l" :data-span="s.id" @click="pickMore(s.id)">{{ s.text }}<small>{{ SPAN_LABEL[s.state] }} ・ {{ range(s) }}</small></button>
+    </WorkSheet>
+    <!-- 凡例は中身で増減させない（カレンダーの高さが変わるため） -->
+    <div v-if="page" class="jm-leg"><span v-for="x in LEGEND" :key="x[0]"><i :class="x[0]"></i>{{ x[1] }}</span></div>
   </div>
 </template>
 
 <style scoped>
 .jm-c:disabled{opacity:.38;cursor:default}
 .jm { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--surface); }   /* 横は親（一覧とつながった帯）の横スクロールに任せる */
+.jm-hd { flex: none; background: var(--bg); padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 4px; }
 .jm-h { display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px; }
 .jm-h h2 { margin: 0 auto 0 0; display: flex; align-items: baseline; gap: 6px; }
 .jm-h h2 b { font-size: 26px; font-weight: 900; letter-spacing: .02em; }
 .jm-h h2 small { font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .jm-today { height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 800; color: var(--primary, #2f3130); cursor: pointer; }
+.jm-today:disabled { border-color: transparent; background: none; color: #6b8089; cursor: default; }
 .jm-nav { width: 42px; height: 34px; border: none; border-radius: 12px; background: #eef4f6; font: inherit; font-size: 18px; font-weight: 800; color: var(--text); cursor: pointer; }
 .jm-w { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 4px 4px; border-bottom: 1px solid #e3ecef; }
 .jm-w span { text-align: center; font-size: 11px; font-weight: 800; color: var(--text-muted); }
@@ -270,14 +273,6 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 .jm-span.event.fut { opacity: 1; }
 .jm-more { align-self: start; z-index: 1; height: 14px; margin: 0 2px; padding: 0 4px; border: 1.2px dashed #64748b; border-radius: 4px; background: #f1f5f9; font: inherit; font-size: 9px; font-weight: 900; line-height: 11px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; min-width: 0; }
 .jm-more.ev { border-color: #c2410c; background: #fff7ed; color: #c2410c; }
-.jm-mo-bg { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; background: rgba(15, 23, 42, .28); }
-.jm-mo { width: 100%; max-height: 70%; overflow-y: auto; padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: 16px 16px 0 0; background: var(--surface); }
-.jm-mo header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; }
-.jm-mo header button { width: 34px; height: 34px; border: none; background: none; font: inherit; font-size: 16px; color: var(--text-muted); cursor: pointer; }
-.jm-mo-it { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: none; border-top: 1px solid #e3ecef; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
-.jm-mo-it .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; padding-left: 8px; border-left: 3px solid #3b82f6; }
-.jm-mo-it.ev .t { border-left-color: #c2410c; }
-.jm-mo-it .d { flex: none; font-size: 12px; color: var(--text-muted); }
 .jm-c .n { display: grid; place-items: center; min-width: 22px; height: 22px; font-size: 13px; font-weight: 800; }
 .jm-c.out .n { color: #587076; font-weight: 600; }
 .jm-c.sun .n { color: #c62828; } .jm-c.sat .n { color: #1d4ed8; }
@@ -288,13 +283,11 @@ const ST_LABEL: Record<string, string> = { y: '全部済み', p: '一部', x: '�
 .tag.event { background: #fff7ed; color: #c2410c; border-left: 2.5px solid #c2410c; border-radius: 2px 5px 5px 2px; }
 .tag.fut { background: transparent; border: 1px dashed currentColor; }
 .st { margin-top: auto; align-self: stretch; height: 5px; border-radius: 3px; }
-.st.y { background: #22a55a; } .st.p { background: #e89b0c; } .st.x { background: #dc3b3b; } .st.f { background: #3b82f6; }
-.jm-leg { display: flex; justify-content: center; gap: 14px; padding: 7px 10px; border-top: 1px solid #e3ecef; font-size: 10.5px; font-weight: 700; color: var(--text-muted); }
+.st.y { background: #22a55a; } .st.p { background: #e89b0c; } .st.x { background: #dc3b3b; } .st.f { box-sizing: border-box; border: 1.5px solid #7f9aa3; }
+.jm-leg { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; padding: 6px 10px; border-top: 1px solid #e3ecef; font-size: 12px; font-weight: 700; color: #3f5a62; }
 .jm-leg span { display: flex; align-items: center; gap: 4px; }
-.jm-leg i { width: 16px; height: 5px; border-radius: 3px; }
-.jm-leg i.pg, .jm-leg i.tk { height: 8px; background: #3b82f6; border-radius: 3px; }
-.jm-leg i.tk { background: #0f766e; }
-.jm-leg i.ev { height: 0; border-top: 1.5px solid #c2410c; border-radius: 0; }
-.jm-leg { flex-wrap: wrap; row-gap: 3px; }
-.jm-leg i.y { background: #22a55a; } .jm-leg i.p { background: #e89b0c; } .jm-leg i.x { background: #dc3b3b; } .jm-leg i.f { background: #3b82f6; }
+.jm-leg i { box-sizing: border-box; width: 14px; height: 5px; border-radius: 3px; }
+.jm-leg i.y { background: #22a55a; } .jm-leg i.p { background: #e89b0c; } .jm-leg i.x { background: #dc3b3b; } .jm-leg i.f { border: 1.5px solid #7f9aa3; }
+.jm-leg i.pg, .jm-leg i.tk { height: 9px; background: #3b82f6; } .jm-leg i.tk { background: #0f766e; }
+.jm-leg i.ev { height: 9px; border: 1.5px solid #c2410c; background: #fff7ed; }
 </style>

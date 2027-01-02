@@ -32,7 +32,7 @@ covers:
   - worker/src/mcpTaskPlan.ts
   - worker/src/mcpTaskEdit.ts
   - worker/src/mcpTaskSchemas.ts
-reviewed: 2027-01-01
+reviewed: 2027-01-02
 ---
 
 # 業務管理の画面と MCP の対応表
@@ -53,7 +53,7 @@ MCP の入口の全体（鍵・許可・セキュリティ）は [mcp-server.md]
 
 | 画面でできること | アプリの関数 | 保存（API・欄） | MCP の道具と引数 | 許可 |
 |---|---|---|---|---|
-| やることを足す（日付なし＝いつか・今日・先の日） | `useTasks.addTask` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/tasks` 新規・`date`（'' はいつか）・`text`・`dueTime`・`endTime`・`note`・`visibility` | `add_task`（`text`・`date`・`dueTime`・`endTime`・`note`・`adminsOnly`） | tasks.add |
+| やることを足す（日付を決めない＝いつか・今日・先の日） | `useTasks.addTask` ← TaskAddSheet（`useTaskSubmit.ts`）・JournalPage | `POST /store/:code/tasks` 新規・`date`（'' はいつか）・`text`・`dueTime`・`endTime`・`note`・`visibility` | `add_task`（`text`・`date`・`dueTime`・`endTime`・`note`・`adminsOnly`） | tasks.add |
 | 期間のあるやること（日付と終わる日。進行中ではない） | `addTask`（`deadline`） | 同上・`deadline`（`progress` は無い） | まだ無い（`add_task` の `deadline` は進行中になる） | 下の「2」で決める |
 | 締め切りのあるやること（進行中） | `addTask`（`progress: 'doing'`・`deadline`） | 同上・`progress`・`deadline`（未定は null）・`date` は始める日 | `add_task`（`deadline`: 日付か `undecided`） | tasks.add |
 | サブタスク付きで足す（どの日付でも。20個まで） | `addTask`（`steps`） | `steps`（`[{ id, text, done }]`） | `add_task`（`checklist`） | tasks.add |

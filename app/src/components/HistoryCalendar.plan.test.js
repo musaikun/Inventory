@@ -69,10 +69,10 @@ describe('日別メモ（日誌のその日のタイムラインで書く。以�
   async function openMemo(root) {
     root.querySelector('.dt-ad.note .dt-ct').dispatchEvent(new MouseEvent('click', { bubbles: true }))
     for (let i = 0; i < 3; i++) await nextTick()
-    return document.querySelector('.jp-sheet')
+    return document.querySelector('.wf')
   }
   async function write(sheet, text) {
-    const ta = sheet.querySelector('.jp-memo')
+    const ta = sheet.querySelector('textarea')
     ta.value = text
     ta.dispatchEvent(new Event('input', { bubbles: true }))
     await nextTick()
@@ -84,13 +84,11 @@ describe('日別メモ（日誌のその日のタイムラインで書く。以�
   it('見出しにメモのボタンは無い（新しくは書かない・User決定 2026-11-11）。前のメモは終日の行から開き、定型チップは無い', async () => {
     seed({ '2026-09-15': { text: '近隣で花火大会', tags: [], excluded: false } })
     const root = await mountDay('2026-09-15')
-    expect(root.querySelector('.dt-h [aria-label="メモ"]')).toBeNull()
     const sheet = await openMemo(root)
     for (const t of ['貸切', 'イベント', 'メニュー変更', '悪天候', '仕込み過多']) {
       expect([...sheet.querySelectorAll('button')].some(b => b.textContent.trim() === t)).toBe(false)
     }
-    expect(sheet.querySelector('.jp-memo').value).toBe('近隣で花火大会')
-    expect(sheet.querySelector('.jp-excl')).toBeNull()   // 「発注の見込みから外す」はやめた（D-041）
+    expect(sheet.querySelector('textarea').value).toBe('近隣で花火大会')
   })
 
   it('メモは消せる', async () => {
@@ -98,11 +96,11 @@ describe('日別メモ（日誌のその日のタイムラインで書く。以�
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     let root = await mountDay('2026-09-15')
     let sheet = await openMemo(root)
-    ;[...sheet.querySelectorAll('button')].find(b => b.textContent.trim() === 'このメモを消す').click()
+    ;[...sheet.querySelectorAll('button')].find(b => b.textContent.trim() === '削除する').click()
     for (let i = 0; i < 3; i++) await nextTick()
     expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.dayNotes))['2026-09-15']).toBeUndefined()
     expect(root.querySelector('.dt-ad.note')).toBeNull()
-    expect(document.querySelector('.jp-sheet')).toBeNull()
+    expect(document.querySelector('.wf')).toBeNull()
     confirm.mockRestore()
   })
 

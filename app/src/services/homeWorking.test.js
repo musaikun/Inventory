@@ -1,5 +1,5 @@
 // @vitest-environment node
-// 今日の一番上の「作業中」（UX-001・User 2027-01-01）
+// 今日の一番上の「進行中」（UX-001・User 2027-01-01）
 import { it, expect } from 'vitest'
 import { sinceWords, startedAhead, workingRows } from './homeWorking.js'
 import { homeStatus } from './homeStatus.js'

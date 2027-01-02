@@ -121,7 +121,7 @@ describe('一覧とのつながり', () => {
     await click(tile('fav')); await click(inSheet('登録した内容を見る'))
     expect(pages()).toHaveLength(2)
     expect(top().getAttribute('aria-label')).toBe('お気に入り：ゴミ出し')
-    expect(labels()).toEqual(['これで登録', '編集', '外す'])
+    expect(labels()).toEqual(['これで登録', '編集', 'お気に入りから外す'])
     await click([...top().querySelectorAll('.wi button')].find(b => b.textContent.includes('ゴミ出し')))
     expect(pages()).toHaveLength(3)
     await click(top().querySelector('.wd-back')); await click(top().querySelector('.wd-back'))
@@ -144,7 +144,7 @@ describe('一覧とのつながり', () => {
     expect(tile('sheet').textContent).toContain('開け方')
     await open({ type: 'template', id: P.checklistTemplates.value[0].id })
     expect(top().textContent).toContain('使っている業務1件')
-    expect(labels(), '業務を作る入口は持たない').toEqual(['編集', '削除'])
+    expect(labels(), '業務を作る入口は持たない').toEqual(['編集', '削除する'])
   })
 })
 

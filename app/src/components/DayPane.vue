@@ -21,7 +21,6 @@ function pick(k: string) { if (k >= props.min) day.value = k }
 /* 低い画面では、カレンダーの中だけが流れる（端まで来ると次・前の月） */
 .dpn { flex: 1 0 200px; height: 0; display: grid; border-radius: 14px; background: var(--surface); overflow: hidden; }
 .dpn :deep(.registration-month) { height: auto; min-height: 0; }
-.dpn :deep(.jm-leg) { display: none; }   /* 6週まで入るよう、凡例は出さない（日を選ぶ場面では要らない） */
 .dpn :deep(.jm-h) { padding: 4px 6px 0 12px; }
 .dpn :deep(.jm-h b) { font-size: 20px; }
 .dpn :deep(.jm-nav), .dpn :deep(.jm-today) { height: 44px; }

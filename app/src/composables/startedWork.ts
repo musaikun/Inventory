@@ -1,4 +1,4 @@
-// 今「作業を開始」した業務。詳細（TaskFlow）が入れ、ホームが今日の「作業中」へ移して見せる
+// 今「作業を開始」した業務。詳細（TaskFlow）が入れ、ホームが今日の「進行中」へ移して見せる
 import { ref } from 'vue'
 
 export const startedId = ref('')

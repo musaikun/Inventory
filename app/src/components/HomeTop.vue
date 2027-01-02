@@ -143,7 +143,7 @@ onUnmounted(() => clearInterval(_nowTimer))
 
 // ── 背景はスクロールや画面の切り替えでは動かさない（操作とは関係なく、ゆっくり動くだけ・User 2026-11-28）
 const bodyEl = ref<HTMLElement | null>(null)
-// 種類は 期限超過／今日（要確認・作業中・本日の予定も）／繰り返し／これから／いつか。下のボタン（HomeDock）で1つ選び、その中身だけを出す（User 2026-12-31）
+// 種類は 期限超過／今日（要確認・進行中・本日の予定も）／繰り返し／これから／いつか。下のボタン（HomeDock）で1つ選び、その中身だけを出す（User 2026-12-31）
 // 定期の表の名前・項目は外から来た値（無ければ空として渡す）
 // 1回だけのチェック表だけ。繰り返すものは「繰り返し」の欄（HomeRoutines）に出す（User 2026-12-24）
 const _lists = computed(() => checklistsForDay(today).filter(d => repeatKind(d.cl) === 'none').map(d => ({ ...d, cl: { ...d.cl, name: d.cl.name ?? '', items: Array.isArray(d.cl.items) ? d.cl.items : undefined } })))
@@ -192,7 +192,7 @@ const todayRows = computed((): TodayRow[] => [...[
   ...status.value.long.flatMap((r): TodayRow[] => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return t && _others(t) ? [{ key: r.key, id: t.id, src: 'shared', title: r.title, time: '', who: 'others', late: r.tag?.k === 'late', done: false, busy: true }] : [] }),
   ...todays.value.filter(t => !t.progress && !t.kind && isDone(t) && !t.closedAt && !isAutoTask(t)).map((t): TodayRow => ({ key: t.id, id: t.id, src: 'shared', title: t.text, time: t.dueTime || '', who: _whoOf(t), late: false, done: true })),
 ].filter(r => !alertIds.value.has(r.id)), ...own.once.value])
-// 作業中: 自分が始めた業務（先の日の分も）と、何日も続く業務。ほかの人の分は「自分以外」（User 2027-01-02）。期限超過は元の場所に残す（User 2027-01-01）
+// 進行中: 自分が始めた業務（先の日の分も）と、何日も続く業務。ほかの人の分は「自分以外」（User 2027-01-02）。期限超過は元の場所に残す（User 2027-01-01）
 const working = computed(() => workingRows([...status.value.rows, ...status.value.long].filter(r => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return !!t && !alertIds.value.has(t.id) && !_others(t) }), { today, now: nowHm.value ? Date.now() : 0, taskOf: id => tasksById.value.get(id), who: displayWho }))
 watch(startedId, async id => {
   if (!working.value.some(x => x.r.key === id)) return
@@ -227,7 +227,7 @@ function hideGuide() {
 const dockNow = ref(0)   // 下の帯の高さ（「元に戻す」を出す位置）
 
 const hmLabel = (t: unknown) => String(t || '').replace(/^0/, '')
-// 行の2行目: サブタスクなど（担当は HomeRowSub、作業中は services/homeWorking）。今日の日付は右に出すので省く。イベントは期間・備考
+// 行の2行目: サブタスクなど（担当は HomeRowSub、進行中は services/homeWorking）。今日の日付は右に出すので省く。イベントは期間・備考
 const rowSub = (r: HomeRow) => [r.tag && r.time ? r.words || hmLabel(r.time) : '', r.left, !r.right.startsWith('本日') ? r.right : '', r.note].filter(Boolean).join(' ・ ')
 const evSub = (e: HomeEvent) => [e.time ? hmLabel(e.time) + (e.endTime ? `〜${hmLabel(e.endTime)}` : '') : '終日', e.ends && !e.right.startsWith('本日') ? '本日まで' : '', e.right.startsWith('本日') ? '' : e.right, e.note].filter(Boolean).join(' ・ ')
 // ○ でその場で済み・元に戻す（定期は開いて付ける。進行中はサブタスクが残っていれば確かめる）→ useQuickCheck
@@ -236,7 +236,7 @@ const own = useHomeOwn({ personal, groups, today: _nowDay, split: () => split.va
 const openRow = (r: TodayRow) => (r.src === 'shared' ? openId(r.id) : own.open(r))
 // 2行目の担当。見出しで分かるもの（自分の欄の「あなた」など）は書かない
 const whoInToday = (r: HomeRow) => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return t && split.value && _others(t) ? displayWho(r) : '' }
-const startedSub = (r: HomeRow) => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return !t?.startedAt && !t?.progress ? '' : isWaiting(t) ? waitWords(t) : '作業中' }   // 期限超過と、ほかの人の行
+const startedSub = (r: HomeRow) => { const t = 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined; return !t?.startedAt && !t?.progress ? '' : isWaiting(t) ? waitWords(t) : '進行中' }   // 期限超過と、ほかの人の行
 // 業務の1行（HomeTaskCard）に渡すもの
 const card = (r: HomeRow) => ({ r, quick: quickable(r), done: doneKeys.value.has(r.key), fresh: isNew(r), who: displayWho(r), sub: [startedSub(r), rowSub(r)].filter(Boolean).join(' ・ '), task: 'id' in r.ref ? tasksById.value.get(r.ref.id) : undefined })
 const openMenu = (id: string) => emit('openItem', { type: 'menu', id })
@@ -423,7 +423,7 @@ function openApp(r: HomeRow) {
         </div><!-- /.ht-list -->
     </section>
     <!-- 種類のボタン・カレンダー・追加（以前は右下に浮く＋。一覧に重なるので下へまとめた・User 2026-12-31） -->
-    <HomeDock :tiles="tiles" :picked="picked" :can-add="can('task.create') || !!personal?.ready" @pick="pick" @shown="dockNow = $event" @calendar="emit('openCalendar')" @add="addFromHome" />
+    <HomeDock :tiles="tiles" :picked="picked" :can-add="can('task.create') || !!personal?.ready" @pick="pick" @shown="dockNow = $event" @calendar="emit('openCalendar')" @works="emit('go', 'hub')" @add="addFromHome" />
     </div><!-- /.p1 -->
 
     <!-- 2枚目: メニュー（最近の記録はやめた・User 2026-12-04）。業務・在庫もここから開く（下のタブはやめた・User決定 2026-11-28） -->

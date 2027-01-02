@@ -9,7 +9,7 @@ import { byTime } from '../services/taskFields.js'
 const props = defineProps<{ plan: Task, canAdd: boolean }>()
 const emit = defineEmits<{ add: [], open: [id: string] }>()
 const rows = computed(() => aliveTasks.value.filter(t => t.planId === props.plan.id).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b)))
-const sub = (t: Task) => [t.date ? `${Number(t.date.slice(5, 7))}/${Number(t.date.slice(8, 10))}` : '日付なし', t.closedAt ? '対応不要' : t.doneAt ? '完了' : isWaiting(t) ? waitWords(t) : t.startedAt ? '作業中' : '', t.assign === 'person' ? t.assigneeName : ''].filter(Boolean).join(' ・ ')
+const sub = (t: Task) => [t.date ? `${Number(t.date.slice(5, 7))}/${Number(t.date.slice(8, 10))}` : 'いつか', t.closedAt ? '対応不要' : t.doneAt ? '完了' : isWaiting(t) ? waitWords(t) : t.startedAt ? '進行中' : '', t.assign === 'person' ? t.assigneeName : ''].filter(Boolean).join(' ・ ')
 </script>
 <template>
   <section v-if="plan.planId !== undefined && (rows.length || canAdd)" class="pl" aria-label="関係する業務">

@@ -16,7 +16,7 @@ const groups = computed(() => {
   }
   return [...by.entries()].map(([who, items]) => ({ who, items }))
 })
-const md = (d: unknown) => { if (d === '') return '日付なし'; const [, m, dd] = String(d).split('-').map(Number); return m && dd ? `${m}/${dd}` : '' }
+const md = (d: unknown) => { if (d === '') return 'いつか'; const [, m, dd] = String(d).split('-').map(Number); return m && dd ? `${m}/${dd}` : '' }
 </script>
 
 <template>

@@ -9,7 +9,7 @@ const props = withDefaults(defineProps<{
   k: HomeSectionKey
   title: string
   n: number            // 中にある数
-  note?: string        // 見出しに添える一言（作業中 1）
+  note?: string        // 見出しに添える一言（進行中 1）
   late?: boolean
   fresh?: boolean      // まだ開いていないものがある
 }>(), { late: false, fresh: false, note: '' })
