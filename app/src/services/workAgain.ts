@@ -3,15 +3,14 @@ import { doneItems } from './doneHistory.js'
 import { localDateKey } from '../utils/localDate.js'
 import type { Task } from '../composables/useTasks.js'
 
-const MAX = 50
 /** 選べる業務（新しく済ませた順）。同じ名前は、いちばん新しい1件だけ */
-export function againItems(list: readonly Task[], q = ''): Task[] {
-  const seen = new Set<string>(), word = q.trim().toLowerCase()
+export function againItems(list: readonly Task[]): Task[] {
+  const seen = new Set<string>()
   return doneItems(list).filter(t => {
-    if (!t.text.toLowerCase().includes(word) || seen.has(t.text)) return false
+    if (seen.has(t.text)) return false
     seen.add(t.text)
     return true
-  }).slice(0, MAX)
+  })
 }
 /** 「12/28に完了 ・ 15:00 ・ 佐藤」 */
 export function againWords(t: Task): string {

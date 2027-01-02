@@ -6,13 +6,16 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import WorkKinds, { type Choice } from './WorkKinds.vue'
 import TaskAddSheet from './TaskAddSheet.vue'
-import WorkAgain from './WorkAgain.vue'
+import WorkPick from './WorkPick.vue'
 import WorkItems, { type WorkItem } from './WorkItems.vue'
 import NoticeSheet from './NoticeSheet.vue'
 import { currentStaff, isAuthenticated, isAdmin } from '../composables/useAuth.js'
 import { shopCode } from '../composables/storeShopCode.js'
 import { askConfirm } from '../composables/askConfirm.js'
 import { pullTemplates, templateSummary } from '../composables/useTemplates.js'
+import { aliveTasks } from '../composables/useTasks.js'
+import { isMeId } from '../composables/useDeviceId.js'
+import { againItems, againTemplate, againWords } from '../services/workAgain.js'
 import { favorites } from '../composables/workLinks.js'
 import { readDraft, saveDraft, clearDraft, type DraftSlot, type WorkDraft } from '../composables/workDraft.js'
 import { asKind } from '../composables/taskFormState'
@@ -24,21 +27,26 @@ import type { Added } from '../composables/useTaskSubmit'
 /** 登録・編集に渡すもの（お気に入り・下書き・直す元） */
 type Req = Record<string, unknown>
 const targets = ref<RegistrationTargets>({}), date = ref('')
-const step = ref<'' | 'kind' | 'again' | 'notice'>(''), req = ref<Req | null>(null)
+const step = ref<'' | 'kind' | 'fav' | 'again' | 'notice'>(''), req = ref<Req | null>(null)
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined), rec = (v: unknown) => (isRecord(v) ? v : undefined)
 
 const choices = computed((): Choice[] => [
   ...ENTRIES,
   ...(targets.value.notice ? [{ k: 'notice', label: 'お知らせ', icon: 'chat', hint: '店の全員に知らせる' }] : []),
+  { k: 'fav', label: 'お気に入りから追加', icon: 'star', hint: '残しておいた中身で登録する' },
   { k: 'again', label: '完了タスクをもう一度', icon: 'history', hint: '前と同じ中身で登録する' },
 ])
 const favs = computed((): WorkItem[] => favorites.value.map(t => ({ id: t.id, text: t.name, sub: templateSummary(t), go: true })))
 function start(r: Req) { step.value = ''; req.value = r }
 function pick(k: string) {
-  if (k === 'notice' || k === 'again') { step.value = k; return }
+  if (k === 'notice' || k === 'fav' || k === 'again') { step.value = k; return }
   start({ kind: asKind(k) ?? 'task', date: date.value })
 }
 const pickFav = (id: string) => start({ template: favorites.value.find(t => t.id === id), date: date.value })
+
+// 「完了タスクをもう一度」
+const dones = computed(() => againItems(aliveTasks.value))
+function pickDone(id: string) { const t = dones.value.find(x => x.id === id); if (t) start({ template: againTemplate(t, isMeId(t.createdById)), date: date.value }) }
 
 // 一時保存と、入力途中のまま閉じた・落ちた分（端末に7日・workDraft.ts）。入口を開くたびに読む
 const drafts = ref<{ slot: DraftSlot, label: string, name: string, draft: WorkDraft }[]>([])
@@ -79,9 +87,9 @@ defineExpose({
 <template>
   <WorkKinds v-if="step === 'kind'" title="何を追加しますか" :choices="choices" @close="step = ''" @pick="pick">
     <WorkItems v-if="drafts.length" title="続きから" :items="drafts.map(x => ({ id: x.slot, text: x.name || '名前なし', sub: x.label, go: true }))" @pick="resume" />
-    <WorkItems title="お気に入りから" :items="favs" none="まだありません。業務を開いて、帯の「お気に入り」から入れられます" @pick="pickFav" />
   </WorkKinds>
-  <WorkAgain v-else-if="step === 'again'" @close="step = 'kind'" @pick="template => start({ template, date })" />
+  <WorkPick v-else-if="step === 'fav'" icon="star" title="お気に入りから追加" :items="favs" none="まだありません。業務を開いて、帯の「お気に入り」から入れられます" @close="step = 'kind'" @pick="pickFav" />
+  <WorkPick v-else-if="step === 'again'" icon="history" title="完了タスクをもう一度" :items="dones.map(t => ({ id: t.id, text: t.text, sub: againWords(t), go: true }))" none="完了したタスクはまだありません" @close="step = 'kind'" @pick="pickDone" />
   <NoticeSheet v-else-if="step === 'notice' && targets.notice" :send="targets.notice" @close="step = ''" />
   <TaskAddSheet
     v-if="req" :start-kind="asKind(req.kind)" :date="text(req.date)" :targets="targets" :template="rec(req.template)" :draft="rec(req.draft)"

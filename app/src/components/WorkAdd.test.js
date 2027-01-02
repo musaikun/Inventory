@@ -20,18 +20,19 @@ afterEach(() => { app?.unmount(); host?.remove(); app = null; document.body.inne
 
 it('種類は「何を」の3つだけ。日付を未定にすると「いつか」。入った場所を知らせる', async () => {
   await mount(); vm.choose({ personal: vi.fn(), notice: vi.fn() }); await tick()
-  expect([...menu().querySelectorAll('.wk-g b')].map(x => x.textContent)).toEqual(['タスク', '予定', 'お知らせ', '完了タスクをもう一度'])
+  expect([...menu().querySelectorAll('.wk-g b')].map(x => x.textContent)).toEqual(['タスク', '予定', 'お知らせ', 'お気に入りから追加', '完了タスクをもう一度'])
   await pick('task'); await click(btn('未定', group('日付')))
   expect([menu(), title(), chosen('日付')]).toEqual([null, 'タスクを追加', ['未定']])
   await type(nameIn(), '棚の整理'); await click(go())
   expect([sheet(), document.body.querySelector('.toast').textContent]).toEqual([null, '「棚の整理」を「いつか」に登録しました'])
 })
-it('お気に入りは種類の下にそのまま並び、1回押せば登録の画面。無ければ、入れ方を伝える', async () => {
+it('お気に入りから追加: 名前で探して選べば登録の画面。無ければ入れ方を伝え、戻れば選ぶところへ', async () => {
   await mount(); vm.choose(); await tick()
-  expect(menu().textContent).toContain('まだありません')
+  await pick('fav'); expect(sheet().textContent).toContain('まだありません'); await click(btn('戻る')); expect(menu()).not.toBeNull(); await pick('fav')
   const T = await import('../composables/useTemplates.js')
-  await T.addTemplate('task', '油の交換'); await tick()
-  await click(menu().querySelector('.wi button'))
+  await T.addTemplate('task', '油の交換'); await T.addTemplate('task', '窓ふき'); await tick()
+  await type(sheet().querySelector('input'), '油'); expect(sheet().querySelectorAll('.wi')).toHaveLength(1)
+  await click(sheet().querySelector('.wi button'))
   expect([title(), nameIn().value]).toEqual(['タスクを追加', '油の交換'])
 })
 it('一時保存と入力途中の続きから書ける。店が変われば閉じる', async () => {

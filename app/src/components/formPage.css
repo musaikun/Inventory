@@ -6,6 +6,8 @@
 .wf > header { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 var(--wf-x); padding-top: calc(6px + env(safe-area-inset-top, 0px)); min-height: 48px; border-bottom: 2px solid #24458c; color: var(--icon); }
 .wf > header h2 { min-width: 0; margin: 0; font-size: 19px; font-weight: 800; color: var(--text); }
 .wf > header button { margin-left: auto; min-height: 44px; padding: 0 0 0 8px; border: 0; background: none; color: var(--icon); font-size: 14px; font-weight: 700; }
+/* 塗りの星は「お気に入りに入っている」の印。入口の絵では、ほかと同じ線にする */
+.wf :is(header, .wk-g) .lucide-star-icon { fill: none; }
 .wf-top { flex: none; display: grid; padding: 0 var(--wf-x); }
 .wf-in { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 10px var(--wf-x) 14px; }
 .wf-in > * { flex: none; min-width: 0; }

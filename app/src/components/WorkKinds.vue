@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 「何を追加しますか」のページ。種類のボタンを縦に並べる。いつも一番上の同じ場所に置き、続き・お気に入りはその下。登録の初めと、途中の「種類を変える」で使う */
+/** 「何を追加しますか」のページ。種類のボタンを縦に並べる。いつも一番上の同じ場所に置き、書きかけの続きはその下。登録の初めと、途中の「種類を変える」で使う */
 import FormPage from './FormPage.vue'
 import LineIcon from './LineIcon.vue'
 import { useEscapeKey } from '../composables/useEscapeKey.js'
