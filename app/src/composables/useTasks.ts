@@ -260,7 +260,7 @@ export function toggleDenyReason(t: unknown): string {
   if (!x || canToggleTask(t)) return ''
   if (isRecord(t) && t.closedAt) return ''
   if (x.kind === 'staff_join') return 'スタッフの画面で承認・お断りすると自動で完了します'
-  if (x.assign === 'all' || x.doneAt) return '完了を取り消せるのは、完了した人がその日のうちだけです（それ以降は管理者）'
+  if (x.assign === 'all' || x.doneAt) return '済みを戻せるのは、完了した人がその日のうちだけです（それ以降は管理者）'
   return '担当の人だけが完了にできます'
 }
 

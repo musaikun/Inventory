@@ -157,9 +157,9 @@ function _doneCheck(row: TaskWriteRow, body: TaskWriteBody, t: T, me: Me, nowIso
   if (!wantDone && wasDone) {
     if (row.done_by_id && !row.visibility && !isAutoTask(t) &&
         (row.rework_by || (me.id && row.done_by_id !== me.id))) {
-      return { deny:'完了した本人が詳細から未完了に戻してください' }
+      return { deny:'完了した本人が詳細から済みを戻してください' }
     }
-    if (!canUndo(t, me, today, dayJst)) return { deny: '完了を取り消せるのは、完了した人がその日のうちだけです（それ以降は管理者）' }
+    if (!canUndo(t, me, today, dayJst)) return { deny: '済みを戻せるのは、完了した人がその日のうちだけです（それ以降は管理者）' }
     return { keepPrev: undoKeep(t, me) }
   }
   if (wasDone) body.doneAt = t.doneAt   // 完了のまま: 完了の時刻は変えない

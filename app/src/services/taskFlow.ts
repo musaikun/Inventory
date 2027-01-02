@@ -18,7 +18,7 @@ const REPEATED = 3
 function _reworkAttention(t: Task, me: Viewer, now: number): string {
   if (t.rework === 'received') return '再対応の依頼'
   if (t.rework === 'sent' && t.reworkAnswer && !t.reworkEscalated) return '対応不要の回答'
-  if (t.reopenReason != null) return '未完了に戻されました'
+  if (t.reopenReason != null) return '済みが戻されました'
   if (me.admin && t.reworkEscalated) return '再対応の確認依頼'
   if (me.admin && t.doneAt && t.reworkLimit && Date.parse(t.reworkLimit) <= now) return '再対応の期限超過'
   return ''
