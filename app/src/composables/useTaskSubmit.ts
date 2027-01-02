@@ -4,13 +4,13 @@ import { frequency } from '../../../shared/monthRules.js'
 import { askConfirm } from './askConfirm.js'
 import { addTask, findSameTask, editTask, setTaskNote, setTaskAssign, updateProgress, canEditTask, taskArrived, type Task } from './useTasks.js'
 import { saveChecklist, saveChecklistOnce, saveChecklistFrom, CL_NAME_MAX } from './useChecklists.js'
-import { taskOptions, routineOptions, routineEnd, ownDetails, workPeriods } from './taskFeatures.js'
+import { taskOptions, routineOptions, routineEnd, groupDetails, ownDetails, ownMore, workPeriods } from './taskFeatures.js'
 import { uploadTaskFiles, type FileOwner } from './taskUploads.js'
 import { isAdmin, staffNames } from './useAuth.js'
 import { isMeId } from './useDeviceId.js'
 import { isRecord } from './configShape'
 import { whoOfTask, type TaskForm, type ChecklistLike, type TaskLike, type OwnLike } from './taskFormState'
-import type { RegistrationTargets } from './registrationTargets.js'
+import type { OwnDetails, RegistrationTargets } from './registrationTargets.js'
 
 /** 親への知らせ。kind は入った場所（today・plan・progress・someday・repeat・event・own・group） */
 export interface Added { kind: string; name: string; edited?: boolean }
@@ -118,15 +118,21 @@ async function _submitKind(ax: TaskSubmitAx, text: string): Promise<{ edited: bo
   return _submitTask(ax, text)
 }
 
+/** 自分のみ・複数人の時刻・メモ・サブタスク（対応する Worker のときだけ送る） */
+function _details({ f, endOf }: TaskSubmitAx, own: boolean): OwnDetails {
+  if (!(own ? ownDetails.value : groupDetails.value)) return {}
+  return { time: f.time.value || null, note: f.note.value.trim() || null, steps: f.items.value.map(({ id, text }) => ({ id, text })),
+    ...(own && !ownMore.value ? {} : { endTime: endOf() }) }
+}
+
 /** 自分のみ・複数人（保存するのは、それぞれの一覧を持つ画面） */
 async function _submitTarget(ax: TaskSubmitAx, text: string): Promise<{ edited: boolean } | null> {
   const own = ax.f.kind.value === 'own', to = ax.o.targets(), was = ax.o.editOwn
   const repeat = was?.locked ? was.repeat : ax.o.ruleText.value, day = was?.locked ? was.day : ax.f.day.value
   if (!frequency(repeat)) throw new Error('繰り返しの日を選んでください')
   const item = { text, day, repeat, ...(workPeriods.value ? { end: ax.f.deadline.value || null } : {}) }
-  const { time, note, items } = ax.f
-  const more = ownDetails.value ? { time: time.value || null, note: note.value.trim() || null, steps: items.value.map(({ id, text }) => ({ id, text })) } : {}
-  const ok = own ? await to.personal?.({ ...item, ...more }) : await to.group?.({ ...item, ids: ax.f.ids.value })
+  const more = _details(ax, own)
+  const ok = own ? await to.personal?.({ ...item, ...more }) : await to.group?.({ ...item, ...more, ids: ax.f.ids.value })
   if (!ok) throw new Error('保存できませんでした。通信と内容を確認してください')
   if (!was && !await sendFiles(ax, { id: typeof ok === 'string' ? ok : '', kind: ax.f.kind.value, of: own ? 'personal' : 'group' })) return null
   return { edited: !!was }

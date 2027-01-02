@@ -5,18 +5,20 @@ import { groupEnded, groupOn, type GroupSpan } from '../../shared/groupRepeat.js
 import { utcDateKey, jstDateKey } from '../../shared/dateKey.js'
 import { getField } from './unknownField.js'
 import { loadClosed } from './storeClosed.js'
+import type { DetailCols, Details } from './ownDetails.js'
 
 const DAY = 86400_000
 const RULES_MAX = 200
-interface GroupRuleRow { id: string, creator: string, body: string, start_day: string, frequency: string, members_json: string, end_day: string | null, revision: number }
-export interface Rule extends GroupSpan { id: string, creator: string, text: string, ids: string[], version: number }
+interface GroupRuleRow extends DetailCols { id: string, creator: string, body: string, start_day: string, frequency: string, members_json: string, end_day: string | null, revision: number }
+export interface Rule extends GroupSpan { id: string, creator: string, text: string, ids: string[], version: number, details: DetailCols }
 
 function view(r: GroupRuleRow): Rule | null {
   let ids: unknown = null
   try { ids = JSON.parse(r.members_json) } catch { /* 壊れた値は既定のまま */ }
   if (!frequency(r.frequency) || !Array.isArray(ids)) return null
   return { id: r.id, creator: r.creator, text: r.body, start: r.start_day, repeat: r.frequency, end: r.end_day,
-    ids: ids.filter((x: unknown): x is string => typeof x === 'string'), version: r.revision }
+    ids: ids.filter((x: unknown): x is string => typeof x === 'string'), version: r.revision,
+    details: { due_time: r.due_time, end_time: r.end_time, note: r.note, steps_json: r.steps_json } }
 }
 export async function loadRules(db: D1Database, code: string): Promise<Rule[]> {
   const rows = await db.prepare('SELECT * FROM group_rules WHERE shop_code=? ORDER BY start_day,id').bind(code).all<GroupRuleRow>()
@@ -33,14 +35,14 @@ export async function activeIds(db: D1Database, code: string): Promise<Set<strin
 }
 
 /** 対象者がすべて使える人のときだけ、決まりを作る */
-export async function createRule(db: D1Database, code: string, actor: string, f: { text: string, day: string, repeat: string, end: string | null, ids: string[] }, nowMs = Date.now()): Promise<string | null> {
+export async function createRule(db: D1Database, code: string, actor: string, f: { text: string, day: string, repeat: string, end: string | null, ids: string[] } & Details, nowMs = Date.now()): Promise<string | null> {
   if (f.day < jstDateKey(nowMs)) return null
   const active = await activeIds(db, code)
   if (!f.ids.every(id => active.has(id))) return null
   const id = crypto.randomUUID()
-  const r = await db.prepare(`INSERT INTO group_rules(shop_code,id,creator,body,start_day,frequency,members_json,end_day)
-    SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM group_rules WHERE shop_code=? AND (end_day IS NULL OR end_day>=?))<${RULES_MAX}`)
-    .bind(code, id, actor, f.text, f.day, f.repeat, JSON.stringify(f.ids), f.end, code, jstDateKey(nowMs)).run()
+  const r = await db.prepare(`INSERT INTO group_rules(shop_code,id,creator,body,start_day,frequency,members_json,end_day,due_time,end_time,note,steps_json)
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM group_rules WHERE shop_code=? AND (end_day IS NULL OR end_day>=?))<${RULES_MAX}`)
+    .bind(code, id, actor, f.text, f.day, f.repeat, JSON.stringify(f.ids), f.end, f.time, f.endTime, f.note, f.steps, code, jstDateKey(nowMs)).run()
   return r.meta.changes ? id : null
 }
 
@@ -64,8 +66,8 @@ export async function ensureOccurrence(db: D1Database, code: string, id: string,
   if (!ruleId || (day !== jstDateKey(nowMs) && day !== jstDateKey(nowMs - DAY))) return
   const rule = await loadRule(db, code, ruleId)
   if (!rule || !groupOn(rule, await loadClosed(db, code), day)) return
-  const active = await activeIds(db, code)
-  await db.prepare(`INSERT INTO group_tasks(shop_code,id,actor_id,creator,body,due_day,rule_id)
-    SELECT ?,?,value,?,?,?,? FROM json_each(?) WHERE NOT EXISTS(SELECT 1 FROM group_tasks WHERE shop_code=? AND id=?)`)
-    .bind(code, id, rule.creator, rule.text, day, rule.id, JSON.stringify(rule.ids.filter(x => active.has(x))), code, id).run()
+  const active = await activeIds(db, code), d = rule.details
+  await db.prepare(`INSERT INTO group_tasks(shop_code,id,actor_id,creator,body,due_day,rule_id,due_time,end_time,note,steps_json)
+    SELECT ?,?,value,?,?,?,?,?,?,?,? FROM json_each(?) WHERE NOT EXISTS(SELECT 1 FROM group_tasks WHERE shop_code=? AND id=?)`)
+    .bind(code, id, rule.creator, rule.text, day, rule.id, d.due_time, d.end_time, d.note, d.steps_json, JSON.stringify(rule.ids.filter(x => active.has(x))), code, id).run()
 }

@@ -128,3 +128,4 @@ apply_if_missing 0069_group_rules.sql idx_group_tasks_rule
 apply_if_missing 0070_task_reminders.sql idx_task_reminders_at
 apply_if_missing 0071_work_periods.sql idx_personal_tasks_end
 apply_if_missing 0072_personal_details.sql idx_personal_tasks_time
+apply_if_missing 0073_group_details.sql idx_group_tasks_time

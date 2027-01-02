@@ -62,7 +62,7 @@ test('サブタスクのあるタスクも、メモと設定が使え、残り�
   await wf.locator('textarea').fill('鍵は棚の上\n手順 https://example.com/manual を見て。業者 03-1234-5678')
   await wf.getByRole('button', { name: '登録', exact: true }).tap()
   await expect(wf).toHaveCount(0)
-  await page.getByRole('button', { name: /閉店作業を開く/ }).first().tap()
+  await page.getByRole('button', { name: /^閉店作業 サブタスク/ }).first().tap()
   await expect(page.getByText('鍵は棚の上')).toBeVisible()
   const web = page.getByRole('link', { name: 'https://example.com/manual', exact: true })
   await expect(web).toHaveAttribute('target', '_blank')

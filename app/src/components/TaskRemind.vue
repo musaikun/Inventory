@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /** リマインドの日時を選ぶ（TaskQuick の「リマインド」の中身）。押すだけの候補と、日時の指定。届くのは自分の端末だけ。UX-001 */
 import { computed, ref } from 'vue'
-import { reminderAt, remindChoices, setReminder, whenText } from '../composables/useReminders.js'
+import { reminderAt, remindChoices, setReminder, whenText, type RemindTarget } from '../composables/useReminders.js'
 import { offerUndoBar } from '../composables/undoBar.js'
 import { pushSubscribed, pushLoading, pushSupported, subscribePush, isIosBrowserTab } from '../composables/usePush.js'
-import type { Task } from '../composables/useTasks.js'
 import { errorText } from '../utils/errorText.js'
 
-const props = defineProps<{ task: Task }>()
+const props = defineProps<{ task: RemindTarget }>()
 const emit = defineEmits<{ done: [] }>()
 const now = new Date(), choices = computed(() => remindChoices(props.task, now))
 const custom = ref(''), busy = ref(false), err = ref(''), pushErr = ref(false)
@@ -44,7 +43,7 @@ async function turnOn() { pushErr.value = !(await subscribePush()) }
         <button type="button" :disabled="pushLoading" @click="turnOn">{{ pushLoading ? '設定中…' : '通知をオンにする' }}</button>
       </template>
     </div>
-    <small v-else>自分の端末にだけ届きます</small>
+    <small v-else>{{ task.once ? '自分の端末にだけ、1度届きます。毎回は届きません' : '自分の端末にだけ届きます' }}</small>
   </div>
 </template>
 

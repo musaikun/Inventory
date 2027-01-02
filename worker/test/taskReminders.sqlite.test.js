@@ -74,3 +74,16 @@ it('毎分の読みは時刻の索引だけを使う', () => {
   const p = h.sqlite.prepare('EXPLAIN QUERY PLAN SELECT rowid FROM task_reminders WHERE at<=? ORDER BY at LIMIT 50').all('x').map(r => r.detail).join(' ')
   expect(p).toContain('idx_task_reminders_at'); expect(p).not.toContain('SCAN')
 })
+
+it('自分のみの業務にも入れられる。本人の分だけで、済んだ日・済んだ業務・停止した人には届けない', async () => {
+  const own = (id, repeat, done = '{}') => h.sqlite.prepare("INSERT INTO personal_tasks (shop_code,actor_id,id,body,start_day,frequency,completed_json,updated_at) VALUES (?,'a',?,?,'2026-12-28',?,?,'2026')").run(code, id, `私用${id}`, repeat, done)
+  own('p1', 'once'); own('p2', 'daily'); own('p3', 'once', '{"2026-12-28":true}')
+  expect((await save('p1', at(1))).ok).toBe(true); expect((await save('p2', at(1))).ok).toBe(true)
+  expect((await save('p3', at(1)))._status).toBe(409)
+  expect((await save('p1', at(1), owner))._status).toBe(409)
+  h.sqlite.exec(`UPDATE personal_tasks SET completed_json='{"2026-12-28":true}' WHERE id='p2'`)
+  expect((await takeDueReminders(h.db, T0 + 60_000)).map(x => [x.actor, x.text])).toEqual([['a', '私用p1']])
+  await save('p2', at(1440)); expect(await takeDueReminders(h.db, T0 + 1440 * 60_000), '次の日の分は届く').toHaveLength(1)
+  await save('p1', at(1)); h.sqlite.exec("UPDATE staff SET status='stopped'")
+  expect(await takeDueReminders(h.db, T0 + 60_000)).toEqual([])
+})

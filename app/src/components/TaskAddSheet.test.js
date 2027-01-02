@@ -348,6 +348,18 @@ describe('自分のみ・複数人', () => {
     await type(panel().querySelector('textarea'), ''); await click(go())
     expect(personal).toHaveBeenLastCalledWith({ text: '通院', day: key(0), repeat: 'daily', time: '09:00', note: null, steps: [{ id: 'x1', text: '受付' }] })
   })
+  it('自分のみの終わりの時刻と、複数人の時刻・メモ・サブタスク（0073 の Worker だけ）', async () => {
+    await features('ownDetails', 'ownMore'); const personal = vi.fn(async () => 'p1')
+    await mount({ startKind: 'own', targets: { personal } }); await type(nameIn(), '通院'); await show('時刻'); await type(times()[0], '09:00')
+    await type(times()[1], '08:00'); expect(go().disabled).toBe(true); await type(times()[1], '10:00'); await click(go())
+    expect(personal).toHaveBeenCalledWith(expect.objectContaining({ time: '09:00', endTime: '10:00' })); leave()
+    await staff(TEAM); const many = vi.fn(async () => 'g1')
+    const pick = async () => { await mount({ targets: { group: many } }); await type(nameIn(), '手順'); await show('担当'); await click(btn('人を選ぶ', group('担当'))); await click(btn('全員', group('担当する人'))) }
+    await pick(); expect(tiles()).toEqual(['日付', '担当']); leave()
+    await features('groupDetails'); await pick(); expect(tiles()).toEqual(['日付', '時刻', '担当', 'サブタスク', 'メモ'])
+    await show('時刻'); await type(times()[0], '15:00'); await click(tile('メモ')); await type(panel().querySelector('textarea'), '新しい版で'); await click(go())
+    expect(many).toHaveBeenCalledWith(expect.objectContaining({ text: '手順', time: '15:00', endTime: null, note: '新しい版で', steps: [] }))
+  })
   it('担当を自分にして「ほかの人に見せない」を入れると自分のみ。外せば戻り、書いた時刻も残る', async () => {
     const { actorId } = await import('../composables/useDeviceId.js'); await staff([...TEAM, { id: actorId(), name: '高木' }]); const personal = vi.fn(async () => 'p1')
     await mount(); await show('担当'); expect(panel().querySelector('.wf-tg')).toBeNull(); leave()

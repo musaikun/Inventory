@@ -139,3 +139,13 @@ it('1回だけの業務は、日付を動かしてもサブタスクの✓が残
   const days=Object.keys((await current()).ticks).sort()
   expect([days.length,days[0],days.at(-1)]).toEqual([90,day(1),day(90)])
 })
+
+it('終わりの時刻（0073）: 始まりより後だけ。送ってこない古い端末では、始まりより後のままなら残る',async()=>{
+  const {call}=setup(), current=async()=>({...((await call()).personal[0]),actor:'a'})
+  for (const bad of [{endTime:'10:00'},{time:'10:00',endTime:'10:00'},{time:'10:00',endTime:'9:0'}]) expect((await call({...data,...bad}))._status).toBe(400)
+  await call({...data,time:'10:00',endTime:'11:30'})
+  expect((await call()).more).toBe(true)
+  const old=async time=>{ const {endTime:_,...x}=await current(); return call({...x,op:'edit',time}) }
+  await old('10:30'); expect(await current()).toMatchObject({time:'10:30',endTime:'11:30'})
+  await old('12:00'); expect(await current()).toMatchObject({time:'12:00',endTime:null})
+})

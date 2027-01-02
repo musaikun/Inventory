@@ -6,7 +6,6 @@ import { reminderOk } from './taskFeatures.js'
 import { isRecord } from './configShape.js'
 import { apiFetch } from '../utils/api.js'
 import { localDateKey } from '../utils/localDate.js'
-import type { Task } from './useTasks.js'
 
 const _scope = () => `${shopCode.value}/${currentStaff.value ? currentStaff.value.id : 'owner'}`
 const _path = () => `/store/${shopCode.value}/reminders`
@@ -45,8 +44,10 @@ export function whenText(at: string | Date, now = new Date()): string {
   return `${key === localDateKey(now) ? '今日' : key === tomorrow ? '明日' : `${d.getMonth() + 1}/${d.getDate()}`} ${_hm(d)}`
 }
 export interface RemindChoice { label: string, at: Date }
+/** 何のリマインドか。once: 繰り返しの業務（その回の1度だけ届くと断る） */
+export interface RemindTarget { id: string, date?: string | null, dueTime?: string | null, once?: boolean }
 /** 押すだけの候補（3つ）。業務に時刻があれば、その30分前とその時刻を先に */
-export function remindChoices(t: Pick<Task, 'date' | 'dueTime'>, now = new Date()): RemindChoice[] {
+export function remindChoices(t: Omit<RemindTarget, 'id'>, now = new Date()): RemindChoice[] {
   const out: RemindChoice[] = []
   if (t.date && t.dueTime) {
     const due = new Date(`${t.date}T${t.dueTime}:00`)

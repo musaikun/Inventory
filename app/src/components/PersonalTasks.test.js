@@ -3,7 +3,8 @@ import {createApp,nextTick} from 'vue'
 import {apiFetch} from '../utils/api.js'
 import {currentStaff,staffNames} from '../composables/useAuth.js'
 import {askConfirm} from '../composables/askConfirm.js'
-import {scheduled} from '../composables/usePersonalTasks.js'
+import {nextDay,scheduled} from '../composables/usePersonalTasks.js'
+import {reminderOk} from '../composables/taskFeatures.js'
 import {localDateKey} from '../utils/localDate.js'
 import PersonalTasks from './PersonalTasks.vue'
 vi.mock('../utils/api.js',()=>({apiFetch:vi.fn(),ApiError:Error}))
@@ -121,7 +122,7 @@ it('時刻・メモ・サブタスク: 詳細に出て、続けて押した✓�
   await vi.waitFor(()=>expect(vm.items).toHaveLength(1))
   vm.open(vm.items[0]); await nextTick()
   const rows=()=>[...document.querySelectorAll('.wp .wi-n')], on=()=>rows().map(x=>x.getAttribute('aria-pressed'))
-  expect(document.querySelector('.wp').textContent).toContain('9:00'); expect(document.querySelector('.wp .note').textContent).toBe('第3章から')
+  expect(document.querySelector('.wp').textContent).toContain('9:00'); expect(document.querySelector('.wp .wp-note').textContent).toBe('第3章から')
   rows()[0].click(); await nextTick(); rows()[1].click(); await nextTick(); expect(on()).toEqual(['true','true'])
   rows()[0].click(); await nextTick(); expect(on()).toEqual(['false','true'])
   await vi.waitFor(()=>expect(cur.ticks).toEqual({[item.day]:['x2']}))
@@ -131,4 +132,24 @@ it('時刻・メモ・サブタスク: 詳細に出て、続けて押した✓�
   expect(await vm.toggle(vm.items[0])).toBe(true); expect(cur.completed).toEqual([item.day])
   vm.open(vm.items[0]); await nextTick(); button('メモ').click(); await nextTick(); await nextTick()
   expect(document.querySelector('.wf [data-panel=memo] textarea').value).toBe('第3章から')
+})
+
+it('リマインド: 対応する Worker だけ。次の回の時刻を候補に出し、繰り返しは1度だけと断る',async()=>{
+  reminderOk.value=true
+  const t={...item,time:'09:00'}
+  expect(nextDay({...t,day:'2026-12-28',completed:['2026-12-28']},'2026-12-28')).toBe('2026-12-29')
+  expect(nextDay({...t,day:'2026-12-23',repeat:'weekly'},'2026-12-24')).toBe('2026-12-30')
+  expect(nextDay({...t,day:'2026-12-23',repeat:'once'},'2026-12-28')).toBe('2026-12-23')
+  const sheetOf=async more=>{
+    apiFetch.mockImplementation(async(_,o)=>o?.method==='POST'?{ok:true}:{actor:'a',details:true,more,personal:[{...t,completed:[localDateKey()]}],reminders:[]})
+    const {vm}=mount(); await vi.waitFor(()=>expect(vm.items).toHaveLength(1)); vm.open(vm.items[0]); await nextTick()
+  }
+  await sheetOf(false); expect(button('リマインド').disabled).toBe(true); app.unmount()
+  await sheetOf(true); button('リマインド').click(); await nextTick()
+  const choice=[...document.querySelectorAll('.tr button')].find(b=>b.textContent.includes('その時刻'))
+  expect(choice.textContent).toContain('明日 9:00')
+  choice.click(); await vi.waitFor(()=>expect(apiFetch.mock.calls.some(c=>c[1]?.method==='POST')).toBe(true))
+  const [path,o]=apiFetch.mock.calls.find(c=>c[1]?.method==='POST')
+  expect([path,JSON.parse(o.body).taskId]).toEqual(['/store/SHOPAA/reminders','p1'])
+  reminderOk.value=false
 })

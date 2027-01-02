@@ -78,3 +78,14 @@ it('過ぎた日から・使えない人・知らない繰り返しでは作ら�
   for(const x of [{day:'2026-12-22'},{ids:['a','z']},{repeat:'yearly'}]) expect((await run(owner,{...add,...x}))._status).toBe(400)
   expect((await run(owner)).rules).toEqual([])
 })
+it('時刻・メモ・サブタスク（0073）は毎回同じものが出て、✓は回ごとに新しくなる',async()=>{
+  const more={time:'09:00',endTime:'10:00',note:'入口から',steps:[{id:'x1',text:'額'}]}
+  const run=setup(),{id}=await run(owner,{...add,...more}),first=async()=>(await run(staff('a'))).groups.at(-1)
+  expect(await first()).toMatchObject({...more,mine:{done:false,version:0}})
+  expect((await run(staff('c'),{op:'steps',id:`${id}.${day}`,ids:['x1'],version:0}))._status).toBe(409)
+  expect((await run(staff('a'),{op:'steps',id:`${id}.${day}`,ids:['x1'],version:0})).ok).toBe(true)
+  expect(await first()).toMatchObject({...more,mine:{done:false,version:1,ticks:['x1']}})
+  at(next)
+  expect(await first()).toMatchObject({...more,day:next,mine:{done:false,version:0}})
+  expect((await run(owner)).rules[0]).toMatchObject(more)
+})

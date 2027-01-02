@@ -4,28 +4,29 @@ import { isRecord } from './configShape.js'
 import { shopCode } from './storeShopCode.js'
 import { apiFetch, ApiError } from '../utils/api.js'
 import { isRule, type GroupRule } from '../services/groupRepeat.js'
-import type { Frequency } from '../../../shared/monthRules.js'
-import { ownFiles, workPeriods } from './taskFeatures.js'
+import type { OwnDetails, OwnItem } from './registrationTargets.js'
+import { hasDetails, isTexts, type DetailFields } from '../services/ownDetails.js'
+import { groupDetails, ownFiles, workPeriods } from './taskFeatures.js'
 import { STORAGE_KEYS } from '../utils/storageKeys.js'
 
-export interface GroupItem {
+export interface GroupItem extends DetailFields {   // 時刻・メモ・サブタスクは 0073
   id:string
   text:string
   day:string       // 期限（期間なら終わる日）
   start?:string    // 始める日（0071）
   percent:number
-  mine:null|{done:boolean,version:number}
+  mine:null|{done:boolean,version:number,ticks?:string[]}   // ticks は、自分が済ませたサブタスクの id
   members?:{id:string,at:string|null}[]
   rule?:string   // 繰り返しの回なら、その決まりの id
 }
-type Command = {op:'replace',id:string,from:string,to:string} | {op:'add',text:string,day:string,ids:string[],repeat?:Frequency,end?:string|null} |
+type Command = {op:'replace',id:string,from:string,to:string} | ({op:'add',ids:string[]}&OwnItem&OwnDetails) | {op:'steps',id:string,version:number,ids:readonly string[]} |
   {op:'mark',id:string,version:number,done:boolean} | {op:'cancel',id:string} |
   {op:'end',id:string,version:number} | {op:'members',id:string,version:number,ids:string[]}
 function valid(v:unknown):v is GroupItem {
   if (!isRecord(v) || typeof v.id!=='string'||typeof v.text!=='string'||typeof v.day!=='string'||
       typeof v.percent!=='number'||v.percent<0||v.percent>100) return false
-  if (v.mine!==null && !(isRecord(v.mine)&&typeof v.mine.done==='boolean'&&typeof v.mine.version==='number')) return false
-  if (![v.rule,v.start].every(x=>x===undefined || typeof x==='string')) return false
+  if (v.mine!==null && !(isRecord(v.mine)&&typeof v.mine.done==='boolean'&&typeof v.mine.version==='number'&&(v.mine.ticks===undefined||isTexts(v.mine.ticks)))) return false
+  if (![v.rule,v.start].every(x=>x===undefined || typeof x==='string') || !hasDetails(v)) return false
   return v.members===undefined || (isAdmin.value && Array.isArray(v.members) &&
     v.members.every((m:unknown)=>isRecord(m)&&typeof m.id==='string'&&(m.at===null||typeof m.at==='string')))
 }
@@ -61,6 +62,7 @@ export function useGroupTasks(clear:()=>void,days:()=>number=()=>31){
       rules.value=Array.isArray(data.rules)?data.rules.filter(isRule):[]
       ownFiles.value=repeats.value=data.repeats===true
       workPeriods.value=data.periods===true
+      groupDetails.value=data.details===true
       closed.value=data.closed
       ready.value=tried.value=true
       failed.value=false

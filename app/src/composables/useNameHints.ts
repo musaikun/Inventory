@@ -6,7 +6,7 @@ import { dateWordLabel, findDateWord, type DateWord } from '../services/dateWord
 import { findTimeWord, timeWordLabel, type TimeWord } from '../services/timeWord.js'
 import { setKind, type TaskForm } from './taskFormState'
 
-interface Deps { f: TaskForm, today: string, setRepeat: (r: string) => void, meaning: () => boolean, canRepeat: () => boolean, /** 押さなくても入れてよいか */ auto: boolean }
+interface Deps { f: TaskForm, today: string, setRepeat: (r: string) => void, meaning: () => boolean, canRepeat: () => boolean, /** 自分のみ・複数人でも時刻を入れられる */ canTime: () => boolean, /** 押さなくても入れてよいか */ auto: boolean }
 interface Got { text: string, name: string, rest: string, back: () => void, after: string, other?: { text: string, use: () => void } }
 
 /** 自動で入れる欄（元に戻す・人が変えたかを見る） */
@@ -18,7 +18,7 @@ function _snap(f: TaskForm): () => void {
   return () => { f.kind.value = kind; f.weekdays.value = weekdays; f.times.value = times; for (const [to, v] of texts) to.value = v }
 }
 
-export function useNameHints({ f, today, setRepeat, meaning, canRepeat, auto }: Deps) {
+export function useNameHints({ f, today, setRepeat, meaning, canRepeat, canTime, auto }: Deps) {
   /** その日付・繰り返しの言葉を、今の種類で使えるか */
   function usable(w: DateWord): boolean {
     const k = f.kind.value
@@ -35,7 +35,7 @@ export function useNameHints({ f, today, setRepeat, meaning, canRepeat, auto }: 
   }
   function times(): TimeWord[] {
     const k = f.kind.value, event = k === 'event'
-    if (f.time.value || f.times.value.length || !(event || k === 'repeat' || (k === 'task' && f.day.value))) return []
+    if (f.time.value || f.times.value.length || !(event || k === 'repeat' || (k === 'task' && f.day.value) || canTime())) return []
     return findTimeWord(f.name.value).filter(w => event || !w.from || meaning())
   }
   function useTime(w: TimeWord): void {

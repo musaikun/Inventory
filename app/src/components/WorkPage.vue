@@ -48,6 +48,7 @@ dt { min-height: 30px; display: flex; align-items: center; color: #3f5a62; font-
 dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 30px; margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 /* 中の欄はどれも同じ形: 見出しの下に細い線 */
 .wp-in :deep(:is(.wp-sec, .tm, .task-files, .tst, .pl)) { display: grid; margin: 14px 0 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.wp-in :deep(.wp-note) { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.65; }
 .wp-in :deep(:is(.wp-sec > h3, .tm-h, .task-files > .h, .tst-h, .pl > h3)) { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; min-height: 36px; margin: 0; padding: 0 0 5px; border-bottom: 1px solid #9db3bb; color: var(--text); font-size: 15px; font-weight: 800; }
 /* ソフトウェアのキーボードが出ている間は、書く場所を広く取る */
 @media (pointer: coarse) { .wp-body:has(:is(textarea, input:not([type=checkbox], [type=file], [type=date])):focus) + .wd { display: none; } }

@@ -61,3 +61,27 @@ it('管理者だけが停止中の対象者を交代でき、完了記録を保�
   expect((await run({...a,staffId:'c'})).groups[0].percent).toBe(50)
   expect((await run(b)).groups).toEqual([])
 })
+
+const more={time:'09:00',endTime:'10:00',note:'新しい版で',steps:[{id:'x1',text:'読む'},{id:'x2',text:'試す'}]}
+it('時刻・メモ・サブタスク（0073）: 対象者に見え、✓は1人ずつ。済ませた後・ほかの人の分・形の違うものは断る',async()=>{
+  const run=setup()
+  for(const x of [{time:'25:00'},{endTime:'10:00'},{note:'あ'.repeat(501)},{steps:[{id:'x1',text:''}]}]) expect((await run(owner,{...add,...x}))._status).toBe(400)
+  const {id}=await run(owner,{...add,...more})
+  expect((await run(a)).details).toBe(true)
+  const mine=async ctx=>(await run(ctx)).groups[0].mine
+  expect((await run(a)).groups[0]).toMatchObject(more)
+  const tick=async(ctx,ids,version,actor=ctx.staffId)=>run(ctx,{actor,op:'steps',id,ids,version})
+  expect((await tick(a,['x1','zz'],0)).ok).toBe(true)
+  expect((await tick(a,['x2'],0))._status).toBe(409)
+  expect((await tick(a,'x1',1))._status).toBe(400)
+  expect((await tick(b,['x1'],0,'a'))._status).toBe(403)
+  expect((await tick({...a,staffId:'c'},['x1'],0))._status).toBe(409)
+  expect(await mine(a)).toEqual({done:false,version:1,ticks:['x1']})
+  expect(await mine(b)).toEqual({done:false,version:0})
+  expect((await run(a,{actor:'a',op:'mark',id,done:true,version:1})).ok).toBe(true)
+  expect((await tick(a,[],2))._status).toBe(409)
+  // 引き継いだ人は、前の人の✓を持たない
+  await tick(b,['x2'],0); run.sqlite.exec("UPDATE staff SET status='stopped' WHERE id='b'")
+  expect((await run(owner,{actor:'owner',op:'replace',id,from:'b',to:'c'})).ok).toBe(true)
+  expect((await mine({...a,staffId:'c'})).ticks).toBeUndefined()
+})

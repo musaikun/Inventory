@@ -21,7 +21,7 @@ import { askConfirm } from '../composables/askConfirm.js'
 import { isAdmin, staffNames } from '../composables/useAuth.js'
 import { isMeId } from '../composables/useDeviceId.js'
 import { pushSubscribed } from '../composables/usePush.js'
-import { routineOptions } from '../composables/taskFeatures.js'
+import { ownMore, routineOptions } from '../composables/taskFeatures.js'
 import { TASK_TEXT_MAX, TASK_NOTE_MAX } from '../services/taskFields.js'
 import { localDateKey } from '../utils/localDate.js'
 import { createTaskForm, setKind, formKey, draftOf, dayPlus, asKind, type Kind } from '../composables/taskFormState'
@@ -69,10 +69,10 @@ const { pickRule, pickWho, pickPeople, pickOwn } = useTaskTurn({ f, today, setRe
 const many = computed(() => free && kind.value !== 'event' && kind.value !== 'progress' && !!props.targets.group && staffNames.value.length > 1 && (repeat.value === 'none' || !!props.targets.groupRepeat))
 const whoName = computed(() => staffNames.value.find(p => `p:${p.id}` === who.value)?.name || (editTaskOf ?? editOf)?.assigneeName || '（名前なし）')
 const oneDay = !!editOf && editOf.repeat === 'none'   // その日の1回きりのチェック表を直している
-const { meaning, more, slots, tiles, why } = useTaskOptions({ f, today, editing, locked, oneDay, free,
+const { meaning, own: extra, more, slots, tiles, why } = useTaskOptions({ f, today, editing, locked, oneDay, free,
   endable: !editOf || isAdmin.value || isMeId(editOf.createdById), steps: !editTaskOf && !props.planId, scope: routineOptions.value && !!editOf && editOf.repeat !== 'none' && !editOf.paused,
   groupRepeat: () => !!props.targets.groupRepeat, repeatLabel: () => repeatLabel.value, dayLabel: md, whoName: () => whoName.value })
-const { hints, got, settle, undo } = useNameHints({ f, today, auto: !editing && !props.template && !props.draft && !props.date, setRepeat, meaning: () => meaning.value, canRepeat: () => !props.planId && (kind.value === 'task' || kind.value === 'own' || (kind.value === 'group' && !!props.targets.groupRepeat)) })
+const { hints, got, settle, undo } = useNameHints({ f, today, auto: !editing && !props.template && !props.draft && !props.date, setRepeat, meaning: () => meaning.value, canTime: () => extra.value, canRepeat: () => !props.planId && (kind.value === 'task' || kind.value === 'own' || (kind.value === 'group' && !!props.targets.groupRepeat)) })
 
 // 終わる日に選べる最初の日。繰り返しは始める日と同じでもよい（1日だけなら期間にしない）
 const endMin = computed(() => { const from = day.value || today; return repeat.value !== 'none' ? (from > today ? from : today) : dayPlus(from, 1) })
@@ -170,7 +170,7 @@ watch(() => [formKey(f), draftable.value], () => {
         </template>
         <RoutineScope v-else-if="part?.k === 'scope' && editOf" :id="editOf.id" v-model="onlyDate" v-model:from="fromDate" :start="editOf.startDate" :end="editOf.endDate || ''" />
       </template>
-      <QuickTime v-else-if="shown === 'time'" :form="f" :meaning="kind !== 'event' && meaning" :single="oneDay || kind === 'own'" />
+      <QuickTime v-else-if="shown === 'time'" :form="f" :meaning="kind !== 'event' && meaning" :single="oneDay || (kind === 'own' && !ownMore)" />
       <WhoPick
         v-else-if="shown === 'who'" :who="who" :none="repeat === 'none' && !oneDay" :was="was" :many="many" :ids="ids" :hide="free && kind !== 'progress' && !!targets.personal" :own="kind === 'own'"
         @who="v => (free && kind !== 'progress' ? pickWho(v) : (who = v))" @people="pickPeople" @own="pickOwn"

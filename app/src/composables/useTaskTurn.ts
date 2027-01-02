@@ -8,6 +8,7 @@ interface Deps { f: TaskForm, today: string, setRepeat: (r: string) => void
   mine: () => string }
 
 export function useTaskTurn({ f, today, setRepeat, mine }: Deps) {
+  const _one = (k: Kind): boolean => k === 'own' || k === 'group'
   const _base = (): Kind => (f.repeat.value === 'none' ? 'task' : 'repeat')
   function _turn(kind: Kind): void {
     if (f.kind.value === kind) return
@@ -15,9 +16,9 @@ export function useTaskTurn({ f, today, setRepeat, mine }: Deps) {
     setKind(f, kind, today)
     f.repeat.value = repeat
     if (kind === 'task') { f.time.value ||= times[0] ?? ''; f.times.value = [] }
-    // 自分のみの時刻は1つ。変えていなければ、戻したときに元の時刻をそのまま出す
-    if (kind === 'own' && was === 'repeat') f.time.value = times[0] ?? ''
-    if (kind === 'repeat' && was === 'own' && f.time.value !== (times[0] ?? '')) f.times.value = f.time.value ? [f.time.value] : []
+    // 自分のみ・複数人の時刻は1つ。変えていなければ、戻したときに元の時刻をそのまま出す
+    if (_one(kind) && was === 'repeat') f.time.value = times[0] ?? ''
+    if (kind === 'repeat' && _one(was) && f.time.value !== (times[0] ?? '')) f.times.value = f.time.value ? [f.time.value] : []
   }
   /** 繰り返しを決める・やめる */
   function pickRule(r: string): void {

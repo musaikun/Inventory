@@ -1,7 +1,7 @@
 // 登録・編集の設定のボタン（どの種類も同じ6つを同じ場所に。使えないものは押せない枠で残す）と、登録できない理由。画面は TaskAddSheet.vue
 import { computed } from 'vue'
 import { timeWords } from '../../../shared/taskTime.js'
-import { extendedTasks, ownDetails, ownFiles, routineEnd, routineOptions, taskOptions, workPeriods } from './taskFeatures.js'
+import { extendedTasks, groupDetails, ownDetails, ownFiles, routineEnd, routineOptions, taskOptions, workPeriods } from './taskFeatures.js'
 import { staffNames, isAdmin } from './useAuth.js'
 import { STEPS_MAX } from '../services/taskFields.js'
 import type { DockTile } from './workDock.js'
@@ -56,7 +56,7 @@ export function useTaskOptions(d: Deps) {
   const team = computed(() => staffNames.value.some(p => !p.owner))
   /** 業務1件として保存する（完了の通知・「から」・見せる人・メモを持てる） */
   const single = computed(() => (k.value === 'task' && !oneDay) || k.value === 'progress')
-  const own = computed(() => k.value === 'own' && ownDetails.value)   // 自分のみの時刻・メモ・サブタスク
+  const own = computed(() => (k.value === 'own' && ownDetails.value) || (k.value === 'group' && groupDetails.value))   // 自分のみ・複数人の時刻・メモ・サブタスク
   const meaning = computed(() => single.value && taskOptions.value)
   // 見せる人・完了の通知は、直すときは詳細の「設定」で変える
   const more = computed(() => ({
@@ -95,7 +95,7 @@ export function useTaskOptions(d: Deps) {
     return { k: p, label: label(), icon, sub, on: !!sub, off }
   }))
 
-  const badEnd = computed(() => ((k.value === 'task' && !oneDay) || k.value === 'event') && !!f.time.value && !!f.endTime.value && f.endTime.value <= f.time.value)
+  const badEnd = computed(() => ((k.value === 'task' && !oneDay) || k.value === 'event' || own.value) && !!f.time.value && !!f.endTime.value && f.endTime.value <= f.time.value)
   function _whoWhy(): string {
     if (k.value === 'group') return f.ids.value.length > 100 ? '選べるのは100人までです' : ''
     if (!hasWho.value || k.value === 'own') return ''
@@ -109,5 +109,5 @@ export function useTaskOptions(d: Deps) {
     if (((single.value && !editing) || own.value) && f.items.value.length > STEPS_MAX) return `この業務のサブタスクは${STEPS_MAX}個までです`
     return _whoWhy()
   })
-  return { meaning, more, slots, tiles, why }
+  return { meaning, own, more, slots, tiles, why }
 }

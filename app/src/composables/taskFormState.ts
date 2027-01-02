@@ -26,7 +26,7 @@ export interface TaskLike {
   progress?: string | null; assign?: string; assigneeId?: string | null; assigneeName?: string | null; visibility?: string | null
 }
 /** 自分のみを直すとき。locked: 一度でも済ませたので、日付と繰り返しは変えられない */
-export interface OwnLike { text: string; day: string; repeat: Frequency; end?: string | null; locked: boolean; time?: string | null; note?: string | null; steps?: TextItem[] }
+export interface OwnLike { text: string; day: string; repeat: Frequency; end?: string | null; locked: boolean; time?: string | null; endTime?: string | null; note?: string | null; steps?: TextItem[] }
 export interface FormDraft {
   kind?: Kind; name?: string; note?: string; day?: string; time?: string; endTime?: string; deadline?: string
   repeat?: string; weekdays?: number[]; monthDays?: string[]; times?: string[]; who?: string; adminsOnly?: boolean
@@ -135,7 +135,7 @@ function _fromEditTask(f: TaskForm, x: TaskLike): void {
 function _fromEditOwn(f: TaskForm, x: OwnLike): void {
   f.kind.value = 'own'
   f.name.value = x.text; f.day.value = x.day; f.deadline.value = x.end ?? ''
-  f.time.value = x.time ?? ''; f.note.value = x.note ?? ''
+  f.time.value = x.time ?? ''; f.endTime.value = x.endTime ?? ''; f.note.value = x.note ?? ''
   f.items.value = (x.steps ?? []).map(s => ({ id: s.id || newItemId(), text: s.text }))
   const [rule, days] = x.repeat.split(':')
   f.repeat.value = rule === 'once' || !rule ? 'none' : rule

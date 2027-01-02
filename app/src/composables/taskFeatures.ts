@@ -21,3 +21,7 @@ export const audioFiles=ref(false)
 export const workPeriods=ref(false)
 // 自分のみの時刻・メモ・サブタスク（0072）
 export const ownDetails=ref(false)
+// 自分のみの終わりの時刻とリマインド（0073）
+export const ownMore=ref(false)
+// 複数人の時刻・メモ・サブタスク（0073）
+export const groupDetails=ref(false)

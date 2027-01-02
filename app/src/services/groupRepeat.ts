@@ -2,13 +2,14 @@
 import { isRecord } from '../composables/configShape.js'
 import { frequency } from '../../../shared/monthRules.js'
 import { groupOn, type GroupSpan } from '../../../shared/groupRepeat.js'
+import { hasDetails, type DetailFields } from './ownDetails.js'
 import { utcDateKey } from '../../../shared/dateKey.js'
 
-export interface GroupRule extends GroupSpan { id: string, text: string, version: number, editable: boolean, ids?: string[] }
+export interface GroupRule extends GroupSpan, DetailFields { id: string, text: string, version: number, editable: boolean, ids?: string[] }
 
 export function isRule(v: unknown): v is GroupRule {
   return isRecord(v) && typeof v.id === 'string' && typeof v.text === 'string' && typeof v.start === 'string' && frequency(v.repeat) &&
-    (v.end === null || typeof v.end === 'string') && typeof v.version === 'number' && typeof v.editable === 'boolean' &&
+    (v.end === null || typeof v.end === 'string') && typeof v.version === 'number' && typeof v.editable === 'boolean' && hasDetails(v) &&
     (v.ids === undefined || (Array.isArray(v.ids) && v.ids.every((x: unknown) => typeof x === 'string')))
 }
 

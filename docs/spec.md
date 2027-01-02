@@ -173,7 +173,7 @@ Cloudflare Worker（worker/src/index.ts）… 経路・認証・権限・D1・DO
 | `tasks` / `task_notes` | 日誌のやること（担当・時刻・期限・進行中・公開範囲・備考）と経過 | 0020・0024・0026〜0029・0031・0033 |
 | `checklists` / `checklist_runs` | 繰り返し（チェック表）と日ごとの✓ | 0030 |
 | `store_closed` | 店の休業日（1店1行・曜日と臨時の休み） | 0068 |
-| `personal_tasks` / `group_tasks` | 自分のみ（終わる日 `end_day`、時刻 `due_time`・メモ `note`・サブタスク `steps_json`・日ごとの✓ `ticks_json`）・全員完了（始める日 `start_day`・期限 `due_day`） | 0060・0061・0071・0072 |
+| `personal_tasks` / `group_tasks` | 自分のみ（終わる日 `end_day`、時刻 `due_time`・`end_time`・メモ `note`・サブタスク `steps_json`・日ごとの✓ `ticks_json`）・全員完了（始める日 `start_day`・期限 `due_day`、時刻・メモ・サブタスクは自分のみと同じ名前、✓は1人ずつ `ticks_json`） | 0060・0061・0071・0072・0073 |
 | `task_reminders` | 業務のリマインド（本人だけ・知らせたら消す） | 0070 |
 | `group_rules` | 全員完了の繰り返しの決まり | 0069 |
 | ~~`handoffs`~~ | 申し送り（伝える／頼む）。2026-12-05にやめ、0049 で table ごと消した | 0032・0049 |

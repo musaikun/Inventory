@@ -3,6 +3,11 @@ import {computed,ref} from 'vue'
 import {staffNames,isAdmin} from '../composables/useAuth.js'
 import {useGroupTasks,type GroupItem} from '../composables/useGroupTasks.js'
 import {askConfirm} from '../composables/askConfirm.js'
+import {okToFinish} from '../composables/taskActions.js'
+import {useTicks} from '../composables/useTicks.js'
+import {clock,ticked} from '../services/ownDetails.js'
+import LinkText from './LinkText.vue'
+import WorkItems from './WorkItems.vue'
 import TaskFiles from './TaskFiles.vue'
 import WorkPage from './WorkPage.vue'
 import WorkSheet from './WorkSheet.vue'
@@ -12,17 +17,29 @@ import {localDateKey} from '../utils/localDate.js'
 import {repeatWords} from '../services/repeatWords.js'
 
 const shownId=ref('')
-const {items,rules,repeats,ready,tried,failed,busy,error,saveError,save,load}=useGroupTasks(()=>{shownId.value=''})
+// サブタスクの✓は1人ずつ。自分が対象でなければ、並びだけを見せる
+const {steps,tick,settled,reset}=useTicks(()=>{ const t=shown.value; return t?{id:t.id,day:t.day,steps:ticked(t,t.mine?.ticks)}:null },async({id,ids})=>{
+  const mine=items.value.find(x=>x.id===id)?.mine
+  return !!mine && !mine.done && !!await save({op:'steps',id,ids,version:mine.version})
+})
+const {items,rules,repeats,ready,tried,failed,busy,error,saveError,save,load}=useGroupTasks(()=>{shownId.value='';reset()})
 function show(t:GroupItem){ error.value=''; shownId.value=t.id }
 defineExpose({show,ready,tried,failed,load,busy,error,saveError,items,repeats,toggle,save})
 const shown=computed(()=>items.value.find(t=>t.id===shownId.value))
+const canTick=computed(()=>!!shown.value?.mine && !shown.value.mine.done)
 const rule=computed(()=>rules.value.find(r=>r.id===shown.value?.rule))
 // 添付を変えられるのは、作った人と管理者（作った人かどうかは Worker が返す）
 const filesEditable=computed(()=>!!shown.value&&(shown.value.rule?!!rule.value?.editable&&!groupEnded(rule.value,localDateKey()):shown.value.percent<100))
 const name=(id:string)=>staffNames.value.find(p=>p.id===id)?.name||'在籍なし'
 /** 自分の分の付け外し。保存できたら true */
-async function toggle(t:GroupItem){
-  return !!t.mine && !!await save({op:'mark',id:t.id,done:!t.mine.done,version:t.mine.version})
+async function toggle(from:GroupItem){
+  await settled()   // 付けたばかりのサブタスクを数え落とさない
+  const t=items.value.find(x=>x.id===from.id)
+  if(!t?.mine) return false
+  const to=!t.mine.done
+  if(to && !await okToFinish({text:t.text,steps:ticked(t,t.mine.ticks)})) return false
+  const mine=items.value.find(x=>x.id===t.id)?.mine
+  return !!mine && !!await save({op:'mark',id:t.id,done:to,version:mine.version})
 }
 async function replaceMember(t:GroupItem,from:string,event:Event){
   const el=event.target
@@ -49,13 +66,15 @@ const dock=computed(()=>{
 })
 const rows=computed(()=>{
   const t=shown.value,r=rule.value
-  return t?[{k:r?'繰り返し':t.start?'期間':'日付',v:r?repeatWords(r.start,r.repeat,r.end):t.start?repeatWords(t.start,'once',t.day):t.day.replaceAll('-','/')+' まで'},...(r?[{k:'この回',v:t.day.replaceAll('-','/')}]:[]),{k:'進み具合',v:`全員完了 ${t.percent}%`}]:[]
+  return t?[{k:r?'繰り返し':t.start?'期間':'日付',v:r?repeatWords(r.start,r.repeat,r.end):t.start?repeatWords(t.start,'once',t.day):t.day.replaceAll('-','/')+' まで'},...(r?[{k:'この回',v:t.day.replaceAll('-','/')}]:[]),...(t.time?[{k:'時刻',v:clock(t)}]:[]),{k:'進み具合',v:`全員完了 ${t.percent}%`}]:[]
 })
 </script>
 <template>
   <WorkPage v-if="shown" icon="users" kind="複数人に（全員完了）" :title="shown.text" :done="shown.percent===100" :rows="rows" :tiles="dock.tiles" :groups="dock.groups" @close="shownId=''">
     <progress :aria-label="shown.text+'の進捗'" :value="shown.percent" max="100" />
     <p v-if="error" role="alert">{{ error }}</p>
+    <WorkItems v-if="steps.length" title="サブタスク" :count="shown.mine?`自分 ${steps.filter(s=>s.done).length} / ${steps.length}`:''" :items="steps.map(s=>({id:s.id,text:s.text,tick:canTick,state:s.done?'done':''}))" @pick="canTick && tick($event)" />
+    <section v-if="shown.note" class="wp-sec" aria-label="メモ"><h3>メモ</h3><p class="wp-note"><LinkText :text="shown.note" /></p></section>
     <section v-if="isAdmin && shown.members" class="wp-sec" aria-label="対象者">
       <h3>対象者</h3>
       <div v-for="m in shown.members" :key="m.id" class="member">
